@@ -119,7 +119,7 @@ def send_once(interface, jackpot, sequence, timeout):
     if result.get("from") != int(TM01[1:], 16):
         LOG.warning("Acknowledgement from another node. TM01 delivery remains unconfirmed.")
         return False
-    LOG.info("ACK FROM TM01: received by the C6L radio. Carmanah output is not implemented in this version.")
+    LOG.info("ACK FROM TM01: received by the C6L radio. This ACK does not confirm Carmanah output.")
     return True
 
 
