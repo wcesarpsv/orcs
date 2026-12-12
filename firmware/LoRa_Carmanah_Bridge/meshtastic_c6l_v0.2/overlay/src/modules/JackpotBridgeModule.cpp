@@ -61,7 +61,7 @@ JackpotBridgeModule::JackpotBridgeModule()
         fault = !pinned;
     }
     lastSequence = preferences.getULong64("sequence", 0);
-    LOG_INFO("JPBRIDGE v0.2 ready; sender=92560428 receiver=f115b064 CH12 "
+    LOG_INFO("JPBRIDGE v0.2.1 ready; sender=92560428 receiver=f115b064 CH12 "
              "PAN3332 pinned=%d",
              pinned);
 }
@@ -91,24 +91,34 @@ ProcessMessage JackpotBridgeModule::handleReceived(const meshtastic_MeshPacket &
     if (payload.size < 4 || std::memcmp(payload.bytes, "JP1;", 4))
         return ProcessMessage::CONTINUE;
     concurrency::LockGuard guard(&lock);
-    if (fault ||
-        !orcs::authorizedEnvelope(mp.from, mp.to, nodeDB->getNodeNum(), mp.pki_encrypted, mp.via_mqtt, mp.public_key.size)) {
+    if (!orcs::authorizedEnvelope(mp.from, mp.to, nodeDB->getNodeNum(), mp.pki_encrypted, mp.via_mqtt, mp.public_key.size)) {
         LOG_WARN("JPBRIDGE rejected: sender, destination, encryption or radio source");
+        return ProcessMessage::CONTINUE;
+    }
+    if (fault) {
+        queueError("BRIDGE_FAULT", mp);
         return ProcessMessage::CONTINUE;
     }
     orcs::Jackpot incoming;
     const uint32_t now = getValidTime(RTCQualityDevice);
-    if (!orcs::parseJackpot(payload.bytes, payload.size, incoming) || !orcs::isFresh(incoming, now) ||
-        incoming.sequence <= lastSequence) {
-        LOG_WARN("JPBRIDGE rejected: malformed/expired/replayed jackpot or clock "
-                 "unset (time=%u)",
-                 now);
+    if (!orcs::parseJackpot(payload.bytes, payload.size, incoming)) {
+        queueError("FORMAT", mp);
+        return ProcessMessage::CONTINUE;
+    }
+    if (const char *error = orcs::freshnessError(incoming, now)) {
+        queueError(error, mp, &incoming);
+        return ProcessMessage::CONTINUE;
+    }
+    if (incoming.sequence <= lastSequence) {
+        queueError("REPLAY", mp, &incoming);
         return ProcessMessage::CONTINUE;
     }
     if (!saveIdentity(mp, incoming.sequence)) {
-        status = "KEY/NVS REJECT";
+        queueError("KEY_NVS_REJECT", mp, &incoming);
         return ProcessMessage::CONTINUE;
     }
+    rejected = false;
+    pendingReport[0] = '\0';
     current = incoming;
     valid = true;
     lastRxMs = millis();
@@ -117,6 +127,20 @@ ProcessMessage JackpotBridgeModule::handleReceived(const meshtastic_MeshPacket &
     LOG_INFO("JPBRIDGE accepted %u/%u/%u seq=%llu exp=%u", current.values[0], current.values[1], current.values[2],
              (unsigned long long)current.sequence, current.expires);
     return ProcessMessage::CONTINUE;
+}
+
+void JackpotBridgeModule::queueError(const char *code, const meshtastic_MeshPacket &mp, const orcs::Jackpot *incoming)
+{
+    rejected = true;
+    status = code;
+    char tail[17] = {};
+    const size_t count = mp.decoded.payload.size < 8 ? mp.decoded.payload.size : 8;
+    for (size_t i = 0; i < count; ++i)
+        std::snprintf(tail + i * 2, sizeof(tail) - i * 2, "%02X", mp.decoded.payload.bytes[mp.decoded.payload.size - count + i]);
+    std::snprintf(pendingReport, sizeof(pendingReport), "JP1ERR;ID=%u;CODE=%s;NOW=%u;GEN=%u;EXP=%u;LEN=%u;TAIL=%s", mp.id, code,
+                  getValidTime(RTCQualityDevice), incoming ? incoming->generated : 0, incoming ? incoming->expires : 0,
+                  unsigned(mp.decoded.payload.size), tail);
+    LOG_WARN("JPBRIDGE %s; last_seq=%llu", pendingReport, (unsigned long long)lastSequence);
 }
 
 bool JackpotBridgeModule::initializeRadio()
@@ -161,24 +185,38 @@ void JackpotBridgeModule::sendReport()
                                      (unsigned long long)round.sequence, round.values[0], round.values[1], round.values[2]);
     if (length <= 0 || size_t(length) >= sizeof(message))
         return;
+    sendTextReport(message);
+    reportedSequence = round.sequence;
+}
+
+void JackpotBridgeModule::sendTextReport(const char *message)
+{
+    const size_t length = std::strlen(message);
+    if (length == 0 || length >= 200)
+        return;
     auto *packet = allocDataPacket();
     packet->to = orcs::SENDER;
     packet->want_ack = false;
     packet->hop_limit = 3;
     packet->channel = 0;
     packet->pki_encrypted = true;
-    packet->public_key.size = sizeof(pinnedKey);
-    std::memcpy(packet->public_key.bytes, pinnedKey, sizeof(pinnedKey));
+    if (pinned) {
+        packet->public_key.size = sizeof(pinnedKey);
+        std::memcpy(packet->public_key.bytes, pinnedKey, sizeof(pinnedKey));
+    }
     packet->decoded.payload.size = length;
     std::memcpy(packet->decoded.payload.bytes, message, length);
     service->sendToMesh(packet, RX_SRC_LOCAL, true);
-    reportedSequence = round.sequence;
     LOG_INFO("JPBRIDGE sent application report: %s", message);
 }
 
 int32_t JackpotBridgeModule::runOnce()
 {
     concurrency::LockGuard guard(&lock);
+    if (pendingReport[0]) {
+        sendTextReport(pendingReport);
+        pendingReport[0] = '\0';
+    }
     if (fault)
         return 1000;
     const uint32_t now = getValidTime(RTCQualityDevice);
@@ -217,7 +255,7 @@ int32_t JackpotBridgeModule::runOnce()
         }
     }
     if (!valid) {
-        if (!initialized)
+        if (!initialized && !rejected)
             status = now ? "WAIT JACKPOT" : "SET CLOCK";
         return 100;
     }

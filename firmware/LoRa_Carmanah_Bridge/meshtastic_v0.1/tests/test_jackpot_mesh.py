@@ -83,3 +83,11 @@ def test_expired_snapshot_never_sent():
     with patch("jackpot_mesh.time.time", return_value=NOW + 301), pytest.raises(ValueError):
         send_once(interface, parse_api(GOOD, NOW), 1, 1)
     interface.sendText.assert_not_called()
+
+
+def test_queued_callback_exposes_id_for_diagnostic_correlation():
+    interface = fake_radio(TM01)
+    callback = Mock()
+    with patch("jackpot_mesh.time.time", return_value=NOW):
+        assert send_once(interface, parse_api(GOOD, NOW), 1, 1, on_queued=callback)
+    callback.assert_called_once_with(123)

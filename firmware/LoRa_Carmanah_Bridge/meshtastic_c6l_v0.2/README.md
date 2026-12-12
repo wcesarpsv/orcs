@@ -1,4 +1,19 @@
-# C6L Meshtastic para Carmanah — ponte de teste v0.2
+# C6L Meshtastic para Carmanah — ponte de teste v0.2.1
+
+A versão 0.2.1 acrescenta diagnóstico por mensagem direta e mantém os motivos de rejeição visíveis no display. O notebook mostra `C6L REJECTED JACKPOT` com o código, o horário do C6L, a geração e o vencimento do pacote. O diagnóstico usa o ID do pacote enviado para correlacionar a resposta. As validações de validade, sequência e criptografia permanecem ativas.
+
+| Código | Significado |
+|---|---|
+| `FORMAT` | O conteúdo não corresponde ao formato JP1, com tamanho e bytes finais para investigação |
+| `CLOCK_UNSET` | O C6L está sem horário válido |
+| `CLOCK_BEHIND` | O horário de geração está mais de 30 segundos à frente do C6L |
+| `INVALID_TTL` | O intervalo entre geração e vencimento está inválido |
+| `EXPIRED` | O vencimento já foi atingido no relógio do C6L |
+| `REPLAY` | A sequência já foi recebida ou é anterior à última persistida |
+| `KEY_NVS_REJECT` | A chave diverge do vínculo ou não foi possível persistir o estado |
+| `BRIDGE_FAULT` | A ponte está em estado de falha |
+
+O diagnóstico geral anterior não permitia distinguir esses casos. Uma hipótese de relógio atrasado foi testada, mas o usuário ainda não confirmou a causa. Esta versão fornece os dados necessários para concluir a investigação, sem assumir que a transmissão ao painel já foi resolvida.
 
 Esta ponte recebe os pacotes `JP1` do Heltec TH01 pelo Meshtastic e transmite os três valores ao Carmanah em IEEE 802.15.4, canal 12 e PAN `0x3332`. O LoRa continua sendo gerenciado pelo Meshtastic. O código dos quadros Carmanah foi reaproveitado da versão de rádio direto que funcionou no painel.
 

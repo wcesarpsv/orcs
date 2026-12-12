@@ -23,9 +23,13 @@ int main()
     assert(!orcs::isFresh(packet, 0));
     assert(!orcs::isFresh(packet, packet.expires));
     assert(!orcs::isFresh(packet, packet.generated - 31));
+    assert(std::strcmp(orcs::freshnessError(packet, packet.generated - 31), "CLOCK_BEHIND") == 0);
+    assert(std::strcmp(orcs::freshnessError(packet, packet.expires), "EXPIRED") == 0);
+    assert(std::strcmp(orcs::freshnessError(packet, 0), "CLOCK_UNSET") == 0);
     assert(orcs::isFresh(packet, packet.generated - 30));
     auto invalid = packet;
     invalid.expires = invalid.generated + 301;
+    assert(std::strcmp(orcs::freshnessError(invalid, invalid.generated), "INVALID_TTL") == 0);
     assert(!orcs::isFresh(invalid, invalid.generated));
     invalid.expires = invalid.generated;
     assert(!orcs::isFresh(invalid, invalid.generated));

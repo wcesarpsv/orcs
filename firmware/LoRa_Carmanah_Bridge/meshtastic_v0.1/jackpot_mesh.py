@@ -92,7 +92,7 @@ def require_node(interface, expected):
         raise ValueError(f"Connected to {actual}, expected {expected}. Check the IP/port.")
 
 
-def send_once(interface, jackpot, sequence, timeout):
+def send_once(interface, jackpot, sequence, timeout, on_queued=None):
     if time.time() >= jackpot.expires:
         raise ValueError("Jackpot expired before sending")
     peer = interface.nodes.get(TM01, {})
@@ -107,6 +107,8 @@ def send_once(interface, jackpot, sequence, timeout):
 
     packet = interface.sendText(jackpot.text(sequence), destinationId=TM01,
                                 wantAck=True, onResponse=onAckNak, hopLimit=3)
+    if on_queued:
+        on_queued(packet.id)
     LOG.info("QUEUED id=%s -> TM01: %s", packet.id, jackpot.text(sequence))
     if not done.wait(timeout):
         LOG.warning("No delivery confirmation within %ss. It may arrive later.", timeout)

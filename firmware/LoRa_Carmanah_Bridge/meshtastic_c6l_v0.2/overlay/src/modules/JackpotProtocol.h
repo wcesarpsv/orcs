@@ -60,14 +60,22 @@ inline bool parseJackpot(const uint8_t *data, size_t size, Jackpot &out)
     return true;
 }
 
+inline const char *freshnessError(const Jackpot &value, uint32_t now)
+{
+    if (now < 1600000000)
+        return "CLOCK_UNSET";
+    if (value.expires <= value.generated || value.expires - value.generated > MAX_VALIDITY)
+        return "INVALID_TTL";
+    if (value.expires <= now)
+        return "EXPIRED";
+    if (value.generated > now)
+        return value.generated - now <= 30 ? nullptr : "CLOCK_BEHIND";
+    return now - value.generated <= MAX_VALIDITY ? nullptr : "OLD_DATA";
+}
+
 inline bool isFresh(const Jackpot &value, uint32_t now)
 {
-    if (now < 1600000000 || value.expires <= value.generated || value.expires - value.generated > MAX_VALIDITY ||
-        value.expires <= now)
-        return false;
-    if (value.generated > now)
-        return value.generated - now <= 30;
-    return now - value.generated <= MAX_VALIDITY;
+    return freshnessError(value, now) == nullptr;
 }
 
 inline bool authorizedEnvelope(uint32_t from, uint32_t to, uint32_t local, bool encrypted, bool viaMqtt, size_t keySize)

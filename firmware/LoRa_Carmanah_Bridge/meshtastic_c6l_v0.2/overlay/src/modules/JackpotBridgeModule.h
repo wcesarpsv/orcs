@@ -24,18 +24,21 @@ class JackpotBridgeModule : public SinglePortModule, private concurrency::OSThre
     bool initializeRadio();
     bool saveIdentity(const meshtastic_MeshPacket &mp, uint64_t sequence);
     void sendReport();
+    void sendTextReport(const char *message);
+    void queueError(const char *code, const meshtastic_MeshPacket &mp, const orcs::Jackpot *incoming = nullptr);
     void stopStale();
     concurrency::Lock lock;
     Preferences preferences;
     orcs::Jackpot current, round;
     uint8_t pinnedKey[32] = {};
     uint8_t frame[128] = {};
+    char pendingReport[196] = {};
     uint64_t lastSequence = 0, reportedSequence = 0;
     uint32_t lastRxMs = 0, lastRoundMs = 0, lastTxMs = 0;
     uint32_t txOk = 0, txFailed = 0;
     uint8_t radioSequence = 1, nextValue = 3;
     bool initialized = false, radioReady = false, valid = false, busy = false, pinned = false, fault = false;
-    bool firstRound = false, roundOk = false;
+    bool firstRound = false, roundOk = false, rejected = false;
     const char *status = "WAIT JACKPOT";
 };
 #endif
