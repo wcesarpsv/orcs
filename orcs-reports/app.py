@@ -98,6 +98,10 @@ def generate():
     kind = f.get('kind', '')
     if kind not in TITLES:
         return jsonify(error='Select a valid report type.'), 400
+    wjs_mode = f.get('wjs_bf_mode', 'replace') if kind == 'BREAKFIX WJS' else None
+    if wjs_mode not in (None, 'repair', 'replace'):
+        return jsonify(error='Choose whether the WJS panel was replaced.'), 400
+    unit_titles = [] if wjs_mode == 'repair' else TITLES[kind]
     key = f.get('key_status', '')
     reason = f.get('key_reason', '').strip()
     destination = f.get('key_destination', '')
@@ -119,7 +123,7 @@ def generate():
             return jsonify(error='An SST installation photo is unreadable. Replace it and retry.'),400
     try:
         call = normalize(request.files.get('call_photo'))
-        units = [dict(key=k, title=t, item=f.get(k+'_item', '').strip(), pn=f.get(k+'_pn', '').strip(), sn=f.get(k+'_sn', '').strip(), image=normalize(request.files.get(k+'_photo'))) for k,t in TITLES[kind]]
+        units = [dict(key=k, title=t, item=f.get(k+'_item', '').strip(), pn=f.get(k+'_pn', '').strip(), sn=f.get(k+'_sn', '').strip(), image=normalize(request.files.get(k+'_photo'))) for k,t in unit_titles]
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
         return jsonify(error='One of the photos is unreadable. Replace it and try again.'), 400
     if kind == 'INSTALLATION':
@@ -158,7 +162,7 @@ def generate():
     missing = []
     if not place: missing.append('Place Name')
     if not re.fullmatch(r'(?:RDL\s*:\s*)?\d+', rdl, re.I): missing.append('valid RDL')
-    if kind == 'BREAKFIX WJS': missing.extend(u['title']+' serial' for u in units if not u['sn'])
+    if wjs_mode == 'replace': missing.extend(u['title']+' serial' for u in units if not u['sn'])
     extracted = {'place':place,'rdl':rdl,'units':[{k:u[k] for k in ('key','item','pn','sn')} for u in units]}
     if missing:
         return jsonify(error='Enter or provide readable photos for: '+', '.join(missing), warnings=warnings, extracted=extracted), 400
@@ -180,7 +184,7 @@ def generate():
         else:
             warnings.append('AI polish is unavailable; original notes were preserved.')
     extras = [m for m in f.getlist('materials') if m in MATERIALS]+[x.strip() for x in f.get('custom','').splitlines() if x.strip()]
-    sections = build_report(kind,place,rdl,details,units,extras,key,reason,destination)
+    sections = build_report(kind,place,rdl,details,units,extras,key,reason,destination,wjs_panel_replaced=wjs_mode != 'repair')
     if kind == 'SST Install':
         sst_template=f.get('sst_install_template','').strip()
         if len(sst_template)>30000:return jsonify(error='SST Install template must contain at most 30,000 characters.'),400

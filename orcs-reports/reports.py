@@ -21,7 +21,7 @@ def polish(client, text):
     )
     return (response.choices[0].message.content or text).strip()
 
-def build_report(kind, place, rdl, details, units, extras, key_collected=None, key_reason="", key_return_destination=None):
+def build_report(kind, place, rdl, details, units, extras, key_collected=None, key_reason="", key_return_destination=None, *, wjs_panel_replaced=True):
     if kind == "PM":
         if key_collected not in ("Yes", "No", "Return SST Key"):
             raise ValueError("Select an SST key status.")
@@ -46,6 +46,8 @@ def build_report(kind, place, rdl, details, units, extras, key_collected=None, k
         body = "Upon arrival at the site, the retailer indicated the preferred installation location and desired height for the sign.\n\n" + (details or "No issues reported.")
     elif kind == "DEINSTALLATION":
         body = "Upon arrival at the site, the retailer indicated the sign to be removed.\n\n" + (details or "No issues reported.")
+    elif not wjs_panel_replaced:
+        body = (details + "\n\n" if details else "") + "The WJS panel was not replaced."
     else:
         body = "Upon arrival at the site, I identified an issue affecting the operation of the jackpot sign.\n\n" + details + "\n\nFollowing troubleshooting, replacement of the existing WJS was required to restore normal operation of the jackpot sign."
     sections.append({"text": body.strip()})
@@ -57,7 +59,7 @@ def build_report(kind, place, rdl, details, units, extras, key_collected=None, k
             lines.append("P/N: " + unit["pn"])
         lines.append("S/N: " + (unit["sn"] or "Not provided"))
         sections.append({"text": "\n".join(lines), "image": unit.get("image")})
-    if kind in ("INSTALLATION", "BREAKFIX WJS"):
+    if kind == "INSTALLATION" or (kind == "BREAKFIX WJS" and wjs_panel_replaced):
         closing = "After completion, I explained the work performed to the retailer and demonstrated that the equipment was operating correctly."
         if kind == "BREAKFIX WJS":
             closing = "After installing the replacement WJS, the jackpot sign was tested and verified to be operating correctly.\n\n" + closing
