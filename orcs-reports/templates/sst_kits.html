@@ -1,0 +1,18 @@
+<main id="sst-kits-view" role="tabpanel" aria-labelledby="sst-kits-tab" hidden>
+<div class="intro"><span class="eyebrow">WAREHOUSE • FIELD SERVICE</span><h1>SST BreakFix <em>Kits.</em></h1><p>Manage emergency kits and their components separately from your personal inventory.</p></div>
+<section id="kit-login" hidden><h2>Technician access</h2><p>Sign in with your approved ORCS Reports account.</p><button type="button" class="primary" id="kit-sign-in">Sign in</button></section>
+<section id="sst-kit-workspace" hidden><div class="section-title"><span>01</span><div><h2>SST BreakFix Kits</h2><p>Emergency components carried by technicians. Each technician can hold one kit.</p></div></div><div class="actions"><button type="button" id="kit-refresh">Refresh kits</button><button type="button" id="kit-create" hidden>Add New Kit (Admin)</button></div><p id="kit-status" role="status" aria-live="polite"></p><div id="kit-cards"></div></section>
+<dialog id="kit-dialog"><form id="kit-form"><h2 id="kit-dialog-title"></h2><p id="kit-dialog-description"></p><div id="kit-inputs"></div><p id="kit-dialog-status" role="status"></p><div class="actions"><button class="primary" type="submit" id="kit-confirm">Confirm</button><button type="button" id="kit-cancel">Cancel</button></div></form></dialog>
+
+<dialog id="kit-doc-dialog" aria-labelledby="kit-doc-title">
+<form id="kit-doc-form">
+<h2 id="kit-doc-title">Kit documents</h2>
+<p class="hint">Only kit administrators can see or add these files. PDF, JPEG or PNG; up to 3 MB each.</p>
+<label>Attach a document<input type="file" id="kit-doc-file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required></label>
+<div class="actions"><button class="primary" type="submit" id="kit-doc-upload">Attach document</button><button type="button" id="kit-doc-close">Close</button></div>
+</form>
+<p id="kit-doc-status" role="status" aria-live="polite"></p>
+<div id="kit-doc-list"></div><button type="button" id="kit-doc-more" hidden>Load more documents</button>
+</dialog>
+<footer>ORCS Reports <span>SST BreakFix Kits</span></footer>
+</main>
