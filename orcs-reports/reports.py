@@ -83,11 +83,12 @@ def build_report(kind, place, rdl, details, units, extras, key_collected=None, k
         sections.append({"text": key_text})
     return sections
 
-def report_html(sections):
+def report_html(sections, narrative_index=None):
     chunks = []
     for index, section in enumerate(sections):
         tag = "h2" if index == 0 else "p"
-        chunks.append(f'<{tag} style="white-space:pre-wrap;overflow-wrap:anywhere">{html.escape(section["text"])}</{tag}>')
+        marker = ' data-report-narrative' if index == narrative_index else ''
+        chunks.append(f'<{tag}{marker} style="white-space:pre-wrap;overflow-wrap:anywhere">{html.escape(section["text"])}</{tag}>')
         if section.get("image"):
             chunks.append(f'<img src="{data_url(section["image"])}" alt="{html.escape(section["text"].splitlines()[0], quote=True)} label photo" style="display:block;max-width:100%;width:460px;height:auto;margin-bottom:24px">')
     return '<div style="font-family:Arial,sans-serif;line-height:1.5;color:#111;background:white;padding:20px">' + ''.join(chunks) + '</div>'
