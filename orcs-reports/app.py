@@ -226,7 +226,8 @@ def generate():
         return jsonify(error='An additional photo is unreadable. Replace it and retry.'),400
     # Encode photographs once for both the preview and PDF download request.
     serializable = [dict(text=s['text'], image=base64.b64encode(s['image']).decode() if s.get('image') else None) for s in sections]
-    return jsonify(html=report_html(sections), plain='\n\n'.join(s['text'] for s in sections), sections=serializable, warnings=warnings, extracted=extracted, filename=kind.lower().replace(' ','_')+'_report')
+    pdf_filename = 'WJS INSTALL RDL: ' + re.sub(r'^RDL\s*:\s*', '', rdl, flags=re.I) + '.pdf' if kind == 'INSTALLATION' else None
+    return jsonify(pdf_filename=pdf_filename, html=report_html(sections), plain='\n\n'.join(s['text'] for s in sections), sections=serializable, warnings=warnings, extracted=extracted, filename=kind.lower().replace(' ','_')+'_report')
 
 @app.post('/api/pdf')
 def pdf():
