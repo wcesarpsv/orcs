@@ -1,5 +1,6 @@
-const $=id=>document.getElementById(id),form=$('report-form');let generated=null,busy=false;
-function updateType(){const kind=$('kind').value,titles=kind==='BREAKFIX WJS'?[['old','Old WJS'],['new','New WJS']]:['INSTALLATION','DEINSTALLATION'].includes(kind)?[['unit','WJS Info']]:[];$('units').hidden=!titles.length;$('key-fields').hidden=kind!=='PM';$('key-status').required=kind==='PM';$('unit-fields').replaceChildren();$('wjs-install-photos').hidden=kind!=='INSTALLATION';$('sst-install-fields').hidden=kind!=='SST Install';$('sst-install-report-template').hidden=kind!=='SST Install';$('additional-report-photos').hidden=['SST PM','EXPENSE REPORT'].includes(kind);for(const name of ['sst_front_photo','sst_call_clear_photo','sst_id_photo']){form.elements[name].required=kind==='SST Install';form.elements[name].disabled=kind!=='SST Install';}$('wjs-report-template').hidden=kind!=='INSTALLATION';$('final-editor').hidden=true;$('confirm-wjs-install').hidden=true;for(const [key,title] of titles){const div=document.createElement('div');div.innerHTML=kind==='INSTALLATION'?`<h3>WJS Equipment</h3><label>Equipment source<select id="wjs-source"><option value="inventory">My Inventory</option><option value="manual">Manual entry</option></select></label><label id="wjs-inventory-wrap">Available WJS<select id="wjs-inventory-select"><option value="">Loading inventory…</option></select></label><label>S/N (Serial)<input name="unit_sn" maxlength="200" required></label>`:`<h3>${title}</h3><label class="upload">Label / serial photo<input type="file" name="${key}_photo" accept="image/jpeg,image/png"><img hidden alt="${title} label preview"></label><label>Item<input name="${key}_item" maxlength="200"></label><div class="two"><label>P/N<input name="${key}_pn" maxlength="200"></label><label>S/N (Serial)<input name="${key}_sn" maxlength="200"></label></div>`;$('unit-fields').append(div)}if(kind==='INSTALLATION')setupWjsInventory();updateWjsBreakFix();updateKey();if(typeof toggleExpenses==='function')toggleExpenses();if(typeof toggleSstPm==='function')toggleSstPm()}
+const $=id=>document.getElementById(id),form=$('report-form');let generated=null,busy=false,selectedWjs=null;
+const wjsInstallRequests=new Map();
+function updateType(){const kind=$('kind').value,titles=kind==='BREAKFIX WJS'?[['old','Old WJS'],['new','New WJS']]:['INSTALLATION','DEINSTALLATION'].includes(kind)?[['unit','WJS Info']]:[];$('units').hidden=!titles.length;$('key-fields').hidden=kind!=='PM';$('key-status').required=kind==='PM';$('unit-fields').replaceChildren();$('wjs-install-photos').hidden=kind!=='INSTALLATION';$('sst-install-fields').hidden=kind!=='SST Install';$('sst-install-report-template').hidden=kind!=='SST Install';$('additional-report-photos').hidden=['SST PM','EXPENSE REPORT'].includes(kind);for(const name of ['sst_front_photo','sst_call_clear_photo','sst_id_photo']){form.elements[name].required=kind==='SST Install';form.elements[name].disabled=kind!=='SST Install';}$('wjs-report-template').hidden=kind!=='INSTALLATION';$('final-editor').hidden=true;$('confirm-wjs-install').hidden=true;for(const [key,title] of titles){const div=document.createElement('div');div.innerHTML=kind==='INSTALLATION'?`<h3>WJS Equipment</h3>${wjsInventoryFields(false)}<label>S/N (Serial)<input name="unit_sn" maxlength="200" required></label>`:`<h3>${title}</h3>${kind==='BREAKFIX WJS'&&key==='new'?wjsInventoryFields(true):''}<label class="upload">Label / serial photo<input type="file" name="${key}_photo" accept="image/jpeg,image/png"><img hidden alt="${title} label preview"></label><label>Item<input name="${key}_item" maxlength="200"></label><div class="two"><label>P/N<input name="${key}_pn" maxlength="200"></label><label>S/N (Serial)<input name="${key}_sn" maxlength="200"></label></div>`;$('unit-fields').append(div)}selectedWjs=null;if(kind==='INSTALLATION'||kind==='BREAKFIX WJS')setupWjsInventory(kind==='BREAKFIX WJS'?'new_sn':'unit_sn');updateWjsBreakFix();updateKey();if(typeof toggleExpenses==='function')toggleExpenses();if(typeof toggleSstPm==='function')toggleSstPm()}
 function updateWjsBreakFix(){
   const isBreakFix=$('kind').value==='BREAKFIX WJS',mode=$('wjs-bf-mode');
   $('wjs-bf-scope').hidden=!isBreakFix;
@@ -8,9 +9,19 @@ function updateWjsBreakFix(){
   if(!isBreakFix){mode.value='';return}
   const replaced=mode.value==='replace';
   $('units').hidden=!replaced;
-  for(const field of $('unit-fields').querySelectorAll('input')) field.disabled=!replaced;
+  for(const field of $('unit-fields').querySelectorAll('input,select')) field.disabled=!replaced;
+  syncWjsInstallButton();
 }
 $('wjs-bf-mode').onchange=updateWjsBreakFix;
+function wjsInventoryFields(manualFirst){
+  const manual='<option value="manual">Manual entry</option>',inventory='<option value="inventory">My Inventory</option>';
+  return `<label>${manualFirst?'Replacement WJS source':'Equipment source'}<select id="wjs-source">${manualFirst?manual+inventory:inventory+manual}</select></label><label id="wjs-inventory-wrap" ${manualFirst?'hidden':''}>Available WJS<select id="wjs-inventory-select"><option value="">Select an available WJS</option></select></label>`;
+}
+function wjsStockFlow(kind,mode){
+  if(kind==='INSTALLATION')return {label:'Confirm installation in My Inventory',done:'Installation confirmed — Installed',unit:'unit'};
+  if(kind==='BREAKFIX WJS'&&mode==='replace')return {label:'Confirm replacement in My Inventory',done:'Replacement confirmed — Installed',unit:'new'};
+  return null;
+}
 const WJS_TEMPLATE=`WJS Large Carmanah - Installation\nStore: [Store Name]\nRDL: [RDL]\n\nSummary:\nUpon arrival at the site, the retailer indicated the preferred installation location and desired height for the sign.\n\n[Additional observations]\n\nWJS Info:\nS/N: [Serial Number]\n\nAfter completion, I explained the work performed to the retailer and demonstrated that the equipment was operating correctly.`;
 const templateInput=$('wjs-template-text');
 const templateStatus=$('report-template-status');
@@ -102,7 +113,21 @@ $('restore-sst-install-template').onclick=async()=>{
 document.addEventListener('orcs-session',()=>{if(templateToken()!==owner)load()});load();
 })();
 let additionalPhotos=[];const additionalInput=form.elements.additional_photos;const photoList=$('additional-photo-list');function renderAdditionalPhotos(){photoList.replaceChildren();const count=document.createElement('p');count.textContent=additionalPhotos.length+' additional photo(s) selected';photoList.append(count);additionalPhotos.forEach((file,index)=>{const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:10px;margin:8px 0';const image=document.createElement('img');const url=URL.createObjectURL(file);image.src=url;image.alt=file.name;image.style.cssText='width:76px;height:64px;object-fit:cover';image.onload=()=>URL.revokeObjectURL(url);const label=document.createElement('span');label.textContent=file.name;label.style.overflowWrap='anywhere';const remove=document.createElement('button');remove.type='button';remove.textContent='Remove';remove.onclick=()=>{additionalPhotos.splice(index,1);renderAdditionalPhotos()};row.append(image,label,remove);photoList.append(row)})}additionalInput.addEventListener('change',()=>{additionalPhotos.push(...Array.from(additionalInput.files));additionalInput.value='';renderAdditionalPhotos()});renderAdditionalPhotos();
-let selectedWjs=null;async function setupWjsInventory(){selectedWjs=null;const source=$('wjs-source'),select=$('wjs-inventory-select'),sn=form.elements.unit_sn;source.onchange=()=>{selectedWjs=null;$('wjs-inventory-wrap').hidden=source.value==='manual';sn.readOnly=false;sn.value='';syncWjsInstallButton();if(source.value==='inventory')loadWjsInventory()};select.onchange=()=>{const row=JSON.parse(select.selectedOptions[0]?.dataset.item||'null');selectedWjs=row;sn.value=row?.serial||'';sn.readOnly=!!row;syncWjsInstallButton()};await loadWjsInventory()}
+function setupWjsInventory(serialField){
+  const source=$('wjs-source'),select=$('wjs-inventory-select'),sn=form.elements[serialField];
+  source.onchange=()=>{
+    selectedWjs=null;
+    $('wjs-inventory-wrap').hidden=source.value==='manual';
+    sn.readOnly=false;sn.value='';select.selectedIndex=0;
+    syncWjsInstallButton();
+    if(source.value==='inventory')loadWjsInventory();
+  };
+  select.onchange=()=>{
+    const row=JSON.parse(select.selectedOptions[0]?.dataset.item||'null');
+    selectedWjs=row;sn.value=row?.serial||'';sn.readOnly=!!row;syncWjsInstallButton();
+  };
+  if(source.value==='inventory')loadWjsInventory();
+}
 async function loadWjsInventory(){const select=$('wjs-inventory-select');if(!select)return;select.replaceChildren(new Option('Select an available WJS',''));const token=sessionStorage.getItem('orcs_sst_token');if(!token){select.add(new Option('Sign in to load inventory',''));return}try{let offset=0;do{const r=await fetch('/api/inventory/items?offset='+offset,{headers:{Authorization:'Bearer '+token}});if(!r.ok)throw Error('Could not load inventory');const d=await r.json();for(const item of d.items||[])if(item.status==='Available'&&/CARMANAH/i.test(item.product||'')){const option=new Option(item.product+' — '+item.serial,item.id);option.dataset.item=JSON.stringify(item);select.add(option)}offset=d.next_offset??null}while(offset!==null)}catch(e){select.add(new Option(e.message,''))}}
 function updateKey(){const pm=$('kind').value==='PM',s=$('key-status').value;$('reason-field').hidden=!pm||s!=='No';$('destination-field').hidden=!pm||s!=='Return SST Key';form.elements.key_reason.required=pm&&s==='No';form.elements.key_destination.required=pm&&s==='Return SST Key'}
 $('kind').onchange=updateType;$('key-status').onchange=updateKey;updateType();
@@ -110,26 +135,28 @@ form.addEventListener('change',e=>{if(e.target.type!=='file')return;const img=e.
 async function optimize(file){const img=new Image(),url=URL.createObjectURL(file);try{img.src=url;await img.decode();const scale=Math.min(1,1600/img.naturalWidth,1600/img.naturalHeight),canvas=document.createElement('canvas');canvas.width=Math.round(img.naturalWidth*scale);canvas.height=Math.round(img.naturalHeight*scale);const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.8));if(!blob)throw Error('Could not prepare photo.');return blob}finally{URL.revokeObjectURL(url)}}
 function fillExtracted(d){if(!d)return;for(const name of ['place','rdl'])if(d[name]&&!form.elements[name].value.trim())form.elements[name].value=d[name];for(const u of d.units||[])for(const field of ['item','pn','sn']){const input=form.elements[u.key+'_'+field];if(input&&!input.value.trim())input.value=u[field]||''}}
 function status(message,error=false){$('status').textContent=message;$('status').classList.toggle('error',error)}
-form.onsubmit=async e=>{e.preventDefault();if($('sst-scan-dialog')?.open)return;if($('kind').value==='SST PM'){await generateSstPm();return}if($('kind').value==='EXPENSE REPORT'){await generateExpenses();return}if(busy)return;if($('kind').value==='SST Install'){for(const [name,label] of [['sst_front_photo','SST front'],['sst_call_clear_photo','Call Clear'],['sst_id_photo','SST ID']])if(!form.elements[name]?.files.length){status('Required photo missing: '+label,true);return}}if($('kind').value==='INSTALLATION'){for(const name of ['store_front_photo','wjs_serial_photo','call_completion_photo'])if(!form.elements[name]?.files.length){status('Required photo missing: '+name.replaceAll('_',' '),true);return}if($('wjs-source').value==='inventory'&&!selectedWjs){status('Select a WJS from My Inventory or choose Manual entry.',true);return}}busy=true;$('generate').disabled=true;status('Preparing photos…');try{const data=new FormData(form),wjsFromInventory=data.get('kind')==='INSTALLATION'&&$('wjs-source').value==='inventory'?selectedWjs:null;data.delete('additional_photos');for(const [name,value] of [...data.entries()])if(value instanceof File){if(!value.size){data.delete(name);continue}const optimized=await optimize(value);data.set(name,optimized,name+'.jpg')}{for(const file of additionalPhotos){const optimized=await optimize(file);data.append('additional_photos',optimized,file.name+'.jpg')}}let total=0;for(const v of data.values())total+=v instanceof Blob?v.size:new Blob([v]).size;if(total>18000000)throw Error('Photos are still too large. Crop the labels and try again.');status('Reading photos and preparing your report…');const r=await fetch('/api/generate',{method:'POST',body:data});if(!(r.headers.get('content-type')||'').includes('application/json'))throw Error('Server request failed. Please try again.');const result=await r.json();fillExtracted(result.extracted);if(!r.ok)throw Error([result.error,...(result.warnings||[])].join(' '));generated=result;
-if(wjsFromInventory&&result.extracted?.units?.[0]?.sn===wjsFromInventory.serial){
+form.onsubmit=async e=>{e.preventDefault();if($('sst-scan-dialog')?.open)return;if($('kind').value==='SST PM'){await generateSstPm();return}if($('kind').value==='EXPENSE REPORT'){await generateExpenses();return}if(busy)return;if($('kind').value==='SST Install'){for(const [name,label] of [['sst_front_photo','SST front'],['sst_call_clear_photo','Call Clear'],['sst_id_photo','SST ID']])if(!form.elements[name]?.files.length){status('Required photo missing: '+label,true);return}}if($('kind').value==='INSTALLATION'){for(const name of ['store_front_photo','wjs_serial_photo','call_completion_photo'])if(!form.elements[name]?.files.length){status('Required photo missing: '+name.replaceAll('_',' '),true);return}}const reportKind=$('kind').value,mode=$('wjs-bf-mode').value,flow=wjsStockFlow(reportKind,mode);if(flow&&$('wjs-source')?.value==='inventory'&&!selectedWjs){status('Select a WJS from My Inventory or choose Manual entry.',true);return}busy=true;$('generate').disabled=true;status('Preparing photos…');try{const data=new FormData(form),wjsFromInventory=flow&&$('wjs-source')?.value==='inventory'?selectedWjs:null;data.delete('additional_photos');for(const [name,value] of [...data.entries()])if(value instanceof File){if(!value.size){data.delete(name);continue}const optimized=await optimize(value);data.set(name,optimized,name+'.jpg')}{for(const file of additionalPhotos){const optimized=await optimize(file);data.append('additional_photos',optimized,file.name+'.jpg')}}let total=0;for(const v of data.values())total+=v instanceof Blob?v.size:new Blob([v]).size;if(total>18000000)throw Error('Photos are still too large. Crop the labels and try again.');status('Reading photos and preparing your report…');const r=await fetch('/api/generate',{method:'POST',body:data});if(!(r.headers.get('content-type')||'').includes('application/json'))throw Error('Server request failed. Please try again.');const result=await r.json();fillExtracted(result.extracted);if(!r.ok)throw Error([result.error,...(result.warnings||[])].join(' '));generated=result;
+const units=result.extracted?.units||[];
+if(wjsFromInventory&&units.find(u=>u.key===flow.unit)?.sn===wjsFromInventory.serial){
   const rdl=normalizedWjsRdl(result.extracted.rdl);
-  generated.wjsInstall={item:wjsFromInventory,rdl,key:JSON.stringify([wjsFromInventory.id,wjsFromInventory.revision,rdl])};
+  generated.wjsInstall={item:wjsFromInventory,rdl,reportKind,oldSerial:units.find(u=>u.key==='old')?.sn,key:JSON.stringify([wjsFromInventory.id,wjsFromInventory.revision,rdl])};
 }
-setupFinalEditor(data.get('kind')==='INSTALLATION'&&$('kind').value==='INSTALLATION');
+setupFinalEditor(reportKind===$('kind').value&&['INSTALLATION','BREAKFIX WJS'].includes(reportKind),reportKind,mode);
 syncWjsInstallButton();$('word').hidden=true;$('sst-excel').hidden=true;$('sst-labels').hidden=true;$('report').innerHTML=result.html;$('warnings').textContent=(result.warnings||[]).join(' ');$('empty').hidden=true;$('result').hidden=false;$('report-badge').textContent='Ready for review';$('copy-status').textContent='';status('Report generated. Review serials and service statements.');if(window.innerWidth<850)$('result').scrollIntoView({behavior:'smooth',block:'start'})}catch(e){status(e.message||'Unable to generate report.',true)}finally{busy=false;$('generate').disabled=false}};
 
 const finalEditor=$('final-editor'),finalText=$('final-report-text');
 let editableSectionIndices=[];
-function setupFinalEditor(enabled){
+function setupFinalEditor(enabled,kind,mode){
   finalEditor.hidden=!enabled;
   if(!enabled)return;
   editableSectionIndices=generated.sections.map((s,i)=>!s.image?i:-1).filter(i=>i>=0);
   const original=editableSectionIndices.map(i=>generated.sections[i].text).join('\n\n');
-  const draftKey='orcs_wjs_final_draft';
-  const fingerprint=JSON.stringify({serial:form.elements.unit_sn?.value,rdl:form.elements.rdl?.value,original});
+  const draftKey=kind==='BREAKFIX WJS'?'orcs_wjs_breakfix_final_draft':'orcs_wjs_final_draft';
+  const fingerprint=JSON.stringify(kind==='BREAKFIX WJS'?{mode,old:form.elements.old_sn?.value,replacement:form.elements.new_sn?.value,rdl:form.elements.rdl?.value,original}:{serial:form.elements.unit_sn?.value,rdl:form.elements.rdl?.value,original});
   let saved=null;try{saved=JSON.parse(sessionStorage.getItem(draftKey)||'null')}catch{}
   finalText.value=saved?.fingerprint===fingerprint?saved.text:original;
   finalText.dataset.fingerprint=fingerprint;
+  finalText.dataset.draftKey=draftKey;
   applyFinalEdits();
 }
 function applyFinalEdits(){
@@ -149,7 +176,7 @@ function applyFinalEdits(){
   $('report-badge').textContent='Ready for review / editable';
 }
 finalText.addEventListener('input',()=>{
-  try{sessionStorage.setItem('orcs_wjs_final_draft',JSON.stringify({fingerprint:finalText.dataset.fingerprint,text:finalText.value}))}catch{}
+  try{sessionStorage.setItem(finalText.dataset.draftKey,JSON.stringify({fingerprint:finalText.dataset.fingerprint,text:finalText.value}))}catch{}
   applyFinalEdits();
 });
 
@@ -174,26 +201,38 @@ function download(blob,name){const url=URL.createObjectURL(blob),a=document.crea
 $('txt').onclick=()=>{if(generated)download(new Blob([generated.plain],{type:'text/plain;charset=utf-8'}),generated.filename+'.txt')};
 $('pdf').onclick=async()=>{if(!generated)return;const {sections,filename,pdf_filename}=generated;$('pdf').disabled=true;try{const r=await fetch('/api/pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sections})});if(!r.ok)throw Error('PDF export failed. Try again or download TXT.');download(await r.blob(),pdf_filename||filename+'.pdf');$('copy-status').textContent='PDF downloaded.'}catch(e){$('copy-status').textContent=e.message}finally{$('pdf').disabled=false}};
 
-const wjsInstallRequests=new Map();
 const normalizedWjsRdl=value=>String(value||'').trim().replace(/^RDL\s*:\s*/i,'');
 function syncWjsInstallButton(){
   const button=$('confirm-wjs-install'),install=generated?.wjsInstall;
-  const active=$('kind').value==='INSTALLATION'&&install&&selectedWjs?.id===install.item.id;
+  const active=!!(flowForGeneratedStock(install));
   const state=active?wjsInstallRequests.get(install.key):null;
   button.hidden=!active;
   button.disabled=!!(state?.pending||state?.done);
   button.classList.toggle('inventory-confirmed',!!state?.done);
-  button.textContent=state?.done?'Installation confirmed — Installed':state?.pending?'Confirming installation…':'Confirm installation in My Inventory';
+  const flow=flowForGeneratedStock(install);
+  button.textContent=state?.done?flow.done:state?.pending?'Confirming stock update…':flow?.label||'Confirm installation in My Inventory';
+}
+function flowForGeneratedStock(install){
+  const kind=$('kind').value;
+  if(!install||kind!==install.reportKind||selectedWjs?.id!==install.item.id)return null;
+  return wjsStockFlow(kind,$('wjs-bf-mode').value);
 }
 $('confirm-wjs-install').onclick=async()=>{
-  const install=generated?.wjsInstall;
-  if($('kind').value!=='INSTALLATION'||!install||selectedWjs?.id!==install.item.id)return;
-  const {item,rdl,key}=install;
+  const install=generated?.wjsInstall,flow=flowForGeneratedStock(install);
+  if(!flow)return;
+  const {item,rdl,key,oldSerial,reportKind}=install;
+  if(reportKind==='BREAKFIX WJS'){
+    if(form.elements.old_sn.value.trim()!==oldSerial){status('The old panel serial changed. Generate the report again before confirming.',true);return}
+    if(!oldSerial||oldSerial.toUpperCase()===item.serial.toUpperCase()){status('Old and replacement WJS serials must be different to confirm stock.',true);return}
+  }
   if(normalizedWjsRdl(form.elements.rdl.value)!==rdl){status('The RDL changed. Generate the report again before confirming.',true);return}
   if(!/^[0-9]{1,10}$/.test(rdl)){status('Enter a valid RDL and generate the report again.',true);return}
   const state=wjsInstallRequests.get(key)||{};
   if(state.pending||state.done)return;
-  if(!confirm('Confirm WJS '+item.serial+' installed at RDL '+rdl+'? This updates My Inventory.'))return;
+  const prompt=reportKind==='BREAKFIX WJS'
+    ?'Confirm replacement WJS '+item.serial+' installed at RDL '+rdl+'? Only the replacement panel is updated in My Inventory.'
+    :'Confirm WJS '+item.serial+' installed at RDL '+rdl+'? This updates My Inventory.';
+  if(!confirm(prompt))return;
   try{
     state.requestId ||= crypto.randomUUID();
     state.pending=true;
@@ -204,7 +243,7 @@ $('confirm-wjs-install').onclick=async()=>{
     const d=await r.json();
     if(!r.ok||d.item?.id!==item.id||d.item.status!=='Installed')throw Error(d.error||'Inventory update was not confirmed. Refresh My Inventory or retry.');
     state.done=true;
-    if(generated?.wjsInstall?.key===key)status('Installation confirmed. WJS marked Installed in My Inventory.');
+    if(generated?.wjsInstall?.key===key)status(flow.done+' in My Inventory.');
   }catch(e){if(generated?.wjsInstall?.key===key)status(e.message,true)}
   finally{state.pending=false;syncWjsInstallButton()}
 };
