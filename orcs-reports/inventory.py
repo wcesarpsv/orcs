@@ -46,6 +46,13 @@ def register_routes(app, cloud):
     def inventory_page():
         return render_template('index.html',materials=app.config['INVENTORY_MATERIALS'],ai_ready=bool(os.getenv('OPENAI_API_KEY')),initial_tab='inventory')
 
+    @app.get('/sst-kits')
+    def sst_kits_page():
+        return render_template('index.html',materials=app.config['INVENTORY_MATERIALS'],ai_ready=bool(os.getenv('OPENAI_API_KEY')),initial_tab='sst-kits')
+
+    from kit_documents import register_document_routes
+    register_document_routes(app, cloud)
+
     @app.get('/api/inventory/catalog')
     def inventory_catalog():
         return jsonify(products=[dict(name=n,pattern=p,hint=h) for n,(p,h) in RULES.items()],statuses=STATUSES)

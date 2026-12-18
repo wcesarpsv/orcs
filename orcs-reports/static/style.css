@@ -12,3 +12,9 @@
 /* WJS stock changes are pending in yellow and confirmed in green. */
 #confirm-wjs-install,#sst-review-save,#sst-save{background:#facc15;color:#422006;border-color:#a16207;font-weight:700}
 #confirm-wjs-install.inventory-confirmed,#sst-review-save.inventory-confirmed,#sst-save.inventory-confirmed{background:#166534;color:#fff;border-color:#14532d;opacity:1;cursor:default}
+
+#kit-doc-dialog{width:min(38rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto}
+#kit-doc-dialog .kit-file-row{display:flex;align-items:center;justify-content:space-between;gap:.75rem;border-bottom:1px solid #d7e1e5;padding:.7rem 0}
+#kit-doc-dialog .kit-file-name{overflow-wrap:anywhere;min-width:0}
+#kit-doc-dialog button{flex-shrink:0}
+@media(max-width:480px){#kit-doc-dialog .kit-file-row{align-items:flex-start;flex-direction:column}}
