@@ -8,3 +8,7 @@
 /* Keep inventory status padding in the card's layout, clear of its metadata. */
 .inv-card > .badge{display:inline-flex;align-items:center;justify-content:center;max-width:100%;line-height:1.4;vertical-align:top;margin:0 0 10px;white-space:normal}
 .inv-card > .badge + .hint{display:block;margin-top:0;overflow-wrap:anywhere}
+
+/* WJS stock changes are pending in yellow and confirmed in green. */
+#confirm-wjs-install{background:#facc15;color:#422006;border-color:#a16207;font-weight:700}
+#confirm-wjs-install.inventory-confirmed{background:#166534;color:#fff;border-color:#14532d;opacity:1;cursor:default}
