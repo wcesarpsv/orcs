@@ -118,6 +118,19 @@ def register_routes(app, cloud):
             return jsonify(cloud('POST','rpc/orcs_sst_kit_overview',{}))
         except Exception as exc:return failure(exc)
 
+    @app.get('/api/sst-kits/history')
+    @app.get('/api/sst-kits/<uuid:kit_id>/history')
+    def sst_kit_history(kit_id=None):
+        try:
+            approved()
+            before=request.args.get('before')
+            if before is not None and (not re.fullmatch(r'[0-9]{1,19}',before) or not 0<int(before)<=9223372036854775807):
+                raise ValueError('Invalid kit history cursor.')
+            result=jsonify(cloud('POST','rpc/orcs_sst_kit_history',{'p_kit':str(kit_id) if kit_id else None,'p_before':int(before) if before else None}))
+            result.headers['Cache-Control']='private, no-store'
+            return result
+        except Exception as exc:return failure(exc)
+
     @app.post('/api/sst-kits/action')
     def sst_kits_action():
         try:

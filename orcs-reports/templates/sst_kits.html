@@ -2,7 +2,16 @@
 <div class="intro"><span class="eyebrow">WAREHOUSE • FIELD SERVICE</span><h1>SST BreakFix <em>Kits.</em></h1><p>Open a kit to register the components it carries and their serial numbers.</p></div>
 <section id="kit-login" hidden><h2>Technician access</h2><p>Sign in with your approved ORCS Reports account.</p><button type="button" class="primary" id="kit-sign-in">Sign in</button></section>
 <section id="sst-kit-workspace" hidden><div class="section-title"><span>01</span><div><h2>SST BreakFix Kits</h2><p>Emergency components carried by technicians. Each technician can hold one kit.</p></div></div><div class="actions"><button type="button" id="kit-refresh">Refresh kits</button><button type="button" id="kit-create" hidden>Add New Kit (Admin)</button></div><p id="kit-status" role="status" aria-live="polite"></p><div id="kit-cards"></div></section>
-<dialog id="kit-dialog" aria-labelledby="kit-dialog-title"><form id="kit-form"><h2 id="kit-dialog-title"></h2><p id="kit-dialog-description"></p><div id="kit-inputs"></div><p id="kit-dialog-status" role="status" aria-live="polite"></p><div class="actions"><button class="primary" type="submit" id="kit-confirm">Confirm</button><button type="button" id="kit-cancel">Cancel</button></div></form></dialog>
+
 
 <footer>ORCS Reports <span>SST BreakFix Kits</span></footer>
 </main>
+
+<dialog id="kit-dialog" aria-labelledby="kit-dialog-title"><form id="kit-form"><h2 id="kit-dialog-title"></h2><p id="kit-dialog-description"></p><div id="kit-inputs"></div><p id="kit-dialog-status" role="status" aria-live="polite"></p><div class="actions"><button class="primary" type="submit" id="kit-confirm">Confirm</button><button type="button" id="kit-cancel">Cancel</button></div></form></dialog>
+<dialog id="kit-history-dialog" aria-labelledby="kit-history-title">
+<h2 id="kit-history-title">Kit movement history</h2>
+<p id="kit-history-scope" class="hint">Times shown in Toronto time.</p>
+<p id="kit-history-status" role="status" aria-live="polite"></p>
+<div id="kit-history-rows"></div>
+<div class="actions"><button type="button" id="kit-history-more" hidden>Load older movements</button><button type="button" id="kit-history-close">Close</button></div>
+</dialog>
