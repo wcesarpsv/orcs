@@ -216,6 +216,7 @@ def generate():
             sections.extend(dict(text=label,image=img) for label,img in photos)
         except (UnidentifiedImageError,OSError,ValueError,Image.DecompressionBombError):
             return jsonify(error='An installation photo is unreadable.'), 400
+    key_section = sections.pop() if kind == 'PM' else None
     try:
         for i,upload in enumerate(request.files.getlist('additional_photos')):
             if upload and upload.filename:
@@ -224,11 +225,24 @@ def generate():
                 sections.append(dict(text='Additional Photo '+str(i+1),image=image))
     except (UnidentifiedImageError,OSError,ValueError,Image.DecompressionBombError):
         return jsonify(error='An additional photo is unreadable. Replace it and retry.'),400
-    # Encode photographs once for both the preview and PDF download request.
-    serializable = [dict(text=s['text'], image=base64.b64encode(s['image']).decode() if s.get('image') else None) for s in sections]
-    wjs_pdf_prefix = {'INSTALLATION': 'WJS INSTALL', 'BREAKFIX WJS': 'WJS Breakfix'}.get(kind)
-    pdf_filename = wjs_pdf_prefix + ' RDL: ' + re.sub(r'^RDL\s*:\s*', '', rdl, flags=re.I) + '.pdf' if wjs_pdf_prefix else None
-    return jsonify(pdf_filename=pdf_filename, html=report_html(sections), plain='\n\n'.join(s['text'] for s in sections), sections=serializable, warnings=warnings, extracted=extracted, filename=kind.lower().replace(' ','_')+'_report')
+    if key_section is not None:
+        sections.append(key_section)
+    prefix = {'INSTALLATION': 'WJS INSTALL', 'BREAKFIX WJS': 'WJS Breakfix',
+              'DEINSTALLATION': 'WJS Deinstall', 'SST Install': 'SST Install', 'PM': 'PM'}[kind]
+    return jsonify(pdf_filename=report_pdf_name(prefix, rdl), html=report_html(sections),
+                   plain='\n\n'.join(s['text'] for s in sections), sections=serialize_report_sections(sections),
+                   locked_indices=[len(sections)-1] if key_section is not None else [],
+                   warnings=warnings, extracted=extracted, filename=kind.lower().replace(' ','_')+'_report')
+
+
+def report_pdf_name(prefix, rdl):
+    number = re.sub(r'^RDL\s*:\s*', '', rdl, flags=re.I)
+    return f"{prefix} RDL: {number}.pdf"
+
+
+def serialize_report_sections(sections):
+    return [dict(text=s['text'], image=base64.b64encode(s['image']).decode() if s.get('image') else None) for s in sections]
+
 
 @app.post('/api/pdf')
 def pdf():
@@ -283,10 +297,11 @@ def expense_report():
         result=generate_expense_word_report(settings['recipient'],df,summary,settings['currency'],settings['closing'],settings['include_excluded'])
         return send_file(BytesIO(result),mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document',as_attachment=True,download_name='expense_report.docx')
     sections=expense_sections(df,summary,settings)
+    pdf_filename='Expense Report - '+settings['currency']+'.pdf'
     if format=='pdf':
-        return send_file(BytesIO(make_pdf(sections)),mimetype='application/pdf',as_attachment=True,download_name='expense_report.pdf')
+        return send_file(BytesIO(make_pdf(sections)),mimetype='application/pdf',as_attachment=True,download_name=pdf_filename)
     if format!='preview':return jsonify(error='Unknown export format.'),400
-    return jsonify(html=expense_html(df,summary,settings),plain='\n\n'.join(s['text'] for s in sections),sections=sections,filename='expense_report',warnings=[],total=round(float(df['Reimbursable Amount'].sum()),2),excluded=round(float(df['Excluded Amount'].sum()),2),count=int((df['Reimbursable Amount']>0).sum()))
+    return jsonify(html=expense_html(df,summary,settings),plain='\n\n'.join(s['text'] for s in sections),sections=sections,filename='expense_report',pdf_filename=pdf_filename,edit_index=len(sections)-1,warnings=[],total=round(float(df['Reimbursable Amount'].sum()),2),excluded=round(float(df['Excluded Amount'].sum()),2),count=int((df['Reimbursable Amount']>0).sum()))
 
 @app.get('/jackpots')
 @app.get('/JackpotsOLG')
@@ -325,9 +340,11 @@ def sst_report():
     if output=='xlsx':return send_file(BytesIO(excel(pm)),mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',as_attachment=True,download_name='DC_SST_Components_RDL_'+pm['rdl']+'.xlsx')
     if output=='labels':return send_file(BytesIO(labels(pm)),mimetype='application/pdf',as_attachment=True,download_name='SST_'+pm['sst_id']+'_labels_4x1.pdf')
     parts=sections(pm)
-    if output=='pdf':return send_file(BytesIO(make_pdf(parts)),mimetype='application/pdf',as_attachment=True,download_name='SST_PM_'+pm['sst_id']+'.pdf')
+    pdf_filename=report_pdf_name('SST PM', pm['rdl'])
+    if output=='pdf':return send_file(BytesIO(make_pdf(parts)),mimetype='application/pdf',as_attachment=True,download_name=pdf_filename)
     if output!='preview':return jsonify(error='Unknown export format.'),400
-    return jsonify(html=report_html(parts),plain='\n\n'.join(p['text'] for p in parts),filename='SST_PM_'+pm['sst_id'],completed=pm['completed'],warnings=['PM is not completed. Resolve failed tests before saving the confirmed SST record.'] if not pm['completed'] else [])
+    if not pm['notes']:parts.insert(1, {'text': ''})
+    return jsonify(html=report_html(parts,narrative_index=1),sections=[dict(text=part['text'], image=bool(part.get('image'))) for part in parts],edit_index=1,pdf_filename=pdf_filename,plain='\n\n'.join(p['text'] for p in parts),filename='SST_PM_'+pm['sst_id'],completed=pm['completed'],warnings=['PM is not completed. Resolve failed tests before saving the confirmed SST record.'] if not pm['completed'] else [])
 
 @app.post('/api/sst-pm/extract')
 def sst_extract():

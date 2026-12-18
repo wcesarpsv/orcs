@@ -723,4 +723,4 @@ def expense_html(df,summary,settings):
     if settings['include_excluded'] and not ex.empty:
         out+='<h3>Excluded Personal Expenses</h3>'+table(['Date','Description','Amount ('+c+')'],[[format_date_english(r['Date']),r['Notes'] or 'Personal expense, including applicable tax',f"{r['Excluded Amount']:.2f}"] for _,r in ex.iterrows()])
     out+='<h3>Expense Summary</h3>'+table(['Category','Total ('+c+')'],[[r['Category'],f"{r['Total (CAD)']:.2f}"] for _,r in summary.iterrows()]+[['Grand Total',f"{df['Reimbursable Amount'].sum():.2f}"]])
-    return out+'<p style="white-space:pre-wrap">'+e(settings['closing'])+'</p></div>'
+    return out+'<p data-report-narrative style="white-space:pre-wrap">'+e(settings['closing'])+'</p></div>'

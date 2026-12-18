@@ -10,5 +10,5 @@
 .inv-card > .badge + .hint{display:block;margin-top:0;overflow-wrap:anywhere}
 
 /* WJS stock changes are pending in yellow and confirmed in green. */
-#confirm-wjs-install{background:#facc15;color:#422006;border-color:#a16207;font-weight:700}
-#confirm-wjs-install.inventory-confirmed{background:#166534;color:#fff;border-color:#14532d;opacity:1;cursor:default}
+#confirm-wjs-install,#sst-review-save,#sst-save{background:#facc15;color:#422006;border-color:#a16207;font-weight:700}
+#confirm-wjs-install.inventory-confirmed,#sst-review-save.inventory-confirmed,#sst-save.inventory-confirmed{background:#166534;color:#fff;border-color:#14532d;opacity:1;cursor:default}
