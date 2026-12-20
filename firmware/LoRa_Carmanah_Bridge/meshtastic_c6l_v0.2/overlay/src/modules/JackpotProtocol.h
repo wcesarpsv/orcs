@@ -83,3 +83,4 @@ inline bool authorizedEnvelope(uint32_t from, uint32_t to, uint32_t local, bool 
     return from == SENDER && to == RECEIVER && local == RECEIVER && encrypted && !viaMqtt && keySize == 32;
 }
 } // namespace orcs
+

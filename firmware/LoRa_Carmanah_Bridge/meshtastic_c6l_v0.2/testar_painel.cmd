@@ -11,3 +11,4 @@ exit /b
 :failed
 echo Confira o Python e a mensagem acima.
 pause
+

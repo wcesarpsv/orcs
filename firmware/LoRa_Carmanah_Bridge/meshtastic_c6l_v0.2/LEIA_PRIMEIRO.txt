@@ -1,0 +1,34 @@
+C6L Meshtastic Jackpot v0.2.2 - hora automatica por LoRa
+
+1. Pare o sender_panel antigo (Ctrl+C).
+2. Extraia este ZIP em uma pasta NOVA. Nao misture versoes.
+3. Conecte o C6L por USB ao notebook. Feche o monitor serial/CLI.
+4. Execute atualizar_c6l.cmd e informe a porta (normalmente COM36).
+   A gravacao atualiza somente a aplicacao e preserva nomes, canais e chaves.
+5. Deixe o Heltec TH01 ligado e conectado ao Wi-Fi de casa.
+6. Execute iniciar_loop.cmd no notebook e confirme 192.168.2.81.
+7. Aguarde: C6L CLOCK SYNC CONFIRMED via Meshtastic.
+8. Depois deve aparecer: C6L BRIDGE CONFIRMED.
+9. Para o teste, desligue o Bluetooth do celular, desligue/ligue o C6L
+   e alimente-o apenas por USB. Mantenha iniciar_loop aberto no notebook.
+
+O C6L solicita a hora automaticamente apos iniciar. O programa no notebook
+responde atraves do Heltec e da rede LoRa, inclusive enquanto espera o proximo
+envio. Se o C6L ja foi pareado, tenta apos aproximadamente 15 segundos e
+repete a cada 90 segundos enquanto aguarda. O caminho de radio precisa estar
+funcionando nos dois sentidos; nao ha garantia de entrega em local sem cobertura.
+
+O notebook deve permanecer acordado, com data/hora corretas, internet para a API
+e conexao com o Heltec. O C6L remoto nao precisa de Wi-Fi nem do celular.
+A primeira vinculacao depende da troca previa de chaves entre TH01 e TM01,
+que ja foi realizada no seu conjunto. Nao apague a memoria nem use full erase.
+
+O ajuste da hora usa mensagens diretas PKI, IDs esperados e desafio aleatorio
+de uso unico com janela de 60 segundos. Jackpots continuam sujeitos a GEN/EXP,
+validade maxima de 5 minutos e sequencia persistida. O fuso permanece salvo.
+
+Se a API bloquear transmissao, nenhum valor antigo sera substituido por valor
+inventado. O servico de hora continua ativo no modo loop.
+
+RADIO_TX_OK confirma transmissao do C6L. Confira no painel os valores aplicados.
+Esta versao foi compilada e testada em software; falta validar no seu hardware.

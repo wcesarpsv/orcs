@@ -55,3 +55,4 @@ def test_error_report_needs_authenticated_sender(field, value):
     packet = error_report()
     packet[field] = value
     assert matching_error(packet, 456) is None
+

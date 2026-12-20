@@ -1,25 +1,35 @@
-# Verificação da ponte C6L v0.2.1
+# Verificacao da ponte C6L v0.2.2
 
-A compilação do alvo `m5stack-unitc6l-jackpot` terminou com sucesso em 12 de dezembro de 2026. A aplicação foi gerada para ESP32-C6, usando o Meshtastic 2.7.26 na revisão `54e0d8d0ab2ff56b3a9ce967e53f79e49af560fb`.
+Atualizacao de 20 de dezembro de 2026, sobre o Meshtastic 2.7.26, commit `54e0d8d0ab2ff56b3a9ce967e53f79e49af560fb`.
 
-| Item | Resultado |
-|---|---|
-| Compilação PlatformIO | Sucesso |
-| Imagem da aplicação | 1.961.184 bytes |
-| Uso estático de RAM informado pelo compilador | 105.928 de 327.680 bytes, 32,3% |
-| Uso de flash informado pelo compilador | 1.911.814 de 6.553.600 bytes, 29,2% |
-| Testes Python do transporte anterior e correlação por ID | 20 aprovados |
-| Testes Python da resposta da ponte e do pacote de atualização | 13 aprovados |
-| Teste C++ do protocolo e quadro Carmanah | Aprovado com AddressSanitizer e UndefinedBehaviorSanitizer |
-| Formatação C++ | clang-format com a configuração do projeto |
-| Instalação da versão 0.2 no C6L físico | Confirmada pelo display do usuário |
-| Instalação da versão 0.2.1 no C6L físico | Pendente |
-| Valores aplicados pelo painel físico | Pendente de teste |
+O C6L agora solicita UTC por mensagens diretas Meshtastic PKI. Um desafio aleatorio gerado neste boot, limitado a 60 segundos e consumido na primeira resposta valida, vincula a resposta a um pedido atual. A ponte confere os IDs, a chave vinculada, a criptografia PKI e a origem por radio antes de ajustar o RTC. O publicador confirma a resposta da ponte antes de consultar e enviar um novo jackpot. O servico continua escutando durante os intervalos e quando a API impede o envio de valores.
 
-O teste C++ inclui o pacote real `70/20/10` recebido no primeiro ensaio, rejeição de dados malformados, overflow, validade temporal, autorização de origem e destino e comparação com bytes de referência do quadro Carmanah. A detecção de vazamentos do sanitizer foi desativada porque o executor usa ptrace. A detecção de acesso inválido e de comportamento indefinido permaneceu ativa.
+## Validacao em software
 
-A versão 0.2 recebeu os pacotes por LoRa, mas a ponte os rejeitou com uma mensagem que agrupava formato, validade e sequência. A causa específica ainda não foi confirmada. A versão 0.2.1 separa os motivos, mantém o erro no display e envia diagnóstico criptografado ao remetente, correlacionado pelo ID do pacote. A expiração e a tolerância de relógio permanecem com os mesmos limites. Os avisos de compilação remanescentes são de depreciação e redefinições presentes nas dependências do firmware base.
+- 27 testes Python aprovados: diagnosticos, atualizador, autenticacao das mensagens de hora, resposta com UTC atual, rejeicao de ACK antigo/nao solicitado, pedido recebido em espera e fluxo integrado sincronizar -> buscar API -> transmitir jackpot -> confirmar ponte.
+- Teste C++ do protocolo original aprovado: pacote real, GEN/EXP/SEQ, limites, overflow e quadro Carmanah de referencia.
+- Teste C++ do protocolo de hora aprovado: nonce exato, formato estrito, limites numericos, campos adicionais, truncamento e byte nulo.
+- Teste C++ compilando o modulo real com hardware substituido aprovado: boot sem relogio, pedido automatico, chave incorreta, resposta expirada, consumo de resposta, persistencia de identidade/sequencia apos cold boot, rollover de millis e inicio do radio Carmanah somente apos sincronizacao e jackpot novo.
+- Os tres executaveis C++ usaram AddressSanitizer e UndefinedBehaviorSanitizer. LeakSanitizer foi desativado no executor.
+- Formato do C++ de producao ajustado com clang-format e a configuracao do firmware base.
 
-A revisão automática bloqueou o uso do Trunk por tentativa de enviar telemetria ao Sentry. O processo de formatação foi concluído com o clang-format local usando `.trunk/configs/.clang-format`, sem esse envio.
+A validacao no C6L e no painel fisicos permanece pendente. Os testes com substituicao de hardware nao medem alcance, atraso LoRa, interferencia ou coexistencia dos radios.
 
-O teste de hardware deve confirmar a coexistência do rádio Carmanah com o Bluetooth do C6L. Um `RADIO_TX_OK` da ponte confirma três transmissões concluídas pelo driver. A observação do display Carmanah confirma que o painel aplicou os valores.
+## Limites operacionais
+
+O notebook precisa ficar acordado e com data/hora corretas; o Heltec deve estar conectado a ele. O C6L remoto precisa de um caminho LoRa nos dois sentidos. A hora transmitida tem incerteza do atraso da rede. GEN/EXP, TTL de cinco minutos, sequencia persistida e bloqueio da API continuam ativos. A primeira vinculacao segue a politica de confianca no primeiro uso da versao anterior; a atualizacao preserva a chave TH01 ja vinculada.
+
+O programa reconecta ao Heltec quando detecta perda da conexao e mantem o servico de hora ativo no modo loop. `testar_painel.cmd` encerra apos um teste; `iniciar_loop.cmd` permanece em execucao.
+
+`RADIO_TX_OK` confirma tres callbacks de transmissao do driver; a observacao do painel confirma os valores realmente aplicados.
+
+## Compilacao e imagem
+
+- PlatformIO `m5stack-unitc6l-jackpot`: sucesso.
+- Imagem da aplicacao: 1962624 bytes.
+- RAM:   [===       ]  32.3% (used 105928 bytes from 327680 bytes)
+- Flash: [===       ]  29.2% (used 1913246 bytes from 6553600 bytes)
+- esptool image_info: checksum e SHA256 validos; ESP32-C6.
+- Atualizacao somente da aplicacao em `0x10000`, com verificacao SHA256 antes de gravar.
+- Os avisos da compilacao sao de dependencias do firmware base (ADC legado, redefinicoes NimBLE e deprecacoes).
+- SHA256 da aplicacao: `bfeb5e0865c0e931b0ff63742b56b9f4c2289abbaee3ac0863085c28f6bed43e`.

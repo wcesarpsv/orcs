@@ -9,6 +9,7 @@
 #include "Throttle.h"
 #include "concurrency/LockGuard.h"
 #include "esp_ieee802154.h"
+#include "esp_random.h"
 #include "graphics/ScreenFonts.h"
 #include "graphics/SharedUIDisplay.h"
 #include <atomic>
@@ -61,7 +62,7 @@ JackpotBridgeModule::JackpotBridgeModule()
         fault = !pinned;
     }
     lastSequence = preferences.getULong64("sequence", 0);
-    LOG_INFO("JPBRIDGE v0.2.1 ready; sender=92560428 receiver=f115b064 CH12 "
+    LOG_INFO("JPBRIDGE v0.2.2 ready; sender=92560428 receiver=f115b064 CH12 "
              "PAN3332 pinned=%d",
              pinned);
 }
@@ -77,7 +78,7 @@ bool JackpotBridgeModule::saveIdentity(const meshtastic_MeshPacket &mp, uint64_t
             return false;
         std::memcpy(pinnedKey, mp.public_key.bytes, sizeof(pinnedKey));
         pinned = true;
-        LOG_INFO("JPBRIDGE pinned TH01 key from first valid encrypted jackpot");
+        LOG_INFO("JPBRIDGE pinned TH01 key from first verified clock/jackpot exchange");
     }
     if (preferences.putULong64("sequence", sequence) != sizeof(sequence))
         return false;
@@ -88,6 +89,11 @@ bool JackpotBridgeModule::saveIdentity(const meshtastic_MeshPacket &mp, uint64_t
 ProcessMessage JackpotBridgeModule::handleReceived(const meshtastic_MeshPacket &mp)
 {
     const auto &payload = mp.decoded.payload;
+    if (payload.size >= 5 && !std::memcmp(payload.bytes, "JPT1;", 5)) {
+        concurrency::LockGuard guard(&lock);
+        handleTime(mp);
+        return ProcessMessage::CONTINUE;
+    }
     if (payload.size < 4 || std::memcmp(payload.bytes, "JP1;", 4))
         return ProcessMessage::CONTINUE;
     concurrency::LockGuard guard(&lock);
@@ -99,8 +105,10 @@ ProcessMessage JackpotBridgeModule::handleReceived(const meshtastic_MeshPacket &
         queueError("BRIDGE_FAULT", mp);
         return ProcessMessage::CONTINUE;
     }
+    if (pinned && std::memcmp(pinnedKey, mp.public_key.bytes, sizeof(pinnedKey)))
+        return ProcessMessage::CONTINUE;
     orcs::Jackpot incoming;
-    const uint32_t now = getValidTime(RTCQualityDevice);
+    const uint32_t now = clockSynced ? getValidTime(RTCQualityDevice) : 0;
     if (!orcs::parseJackpot(payload.bytes, payload.size, incoming)) {
         queueError("FORMAT", mp);
         return ProcessMessage::CONTINUE;
@@ -129,6 +137,54 @@ ProcessMessage JackpotBridgeModule::handleReceived(const meshtastic_MeshPacket &
     return ProcessMessage::CONTINUE;
 }
 
+void JackpotBridgeModule::requestTime()
+{
+    uint8_t randomBytes[16];
+    esp_fill_random(randomBytes, sizeof(randomBytes));
+    for (size_t i = 0; i < sizeof(randomBytes); ++i)
+        std::snprintf(timeNonce + i * 2, sizeof(timeNonce) - i * 2, "%02X", randomBytes[i]);
+    timeRequestMs = lastTimeAttemptMs = millis();
+    timePending = timeRequested = true;
+    std::snprintf(pendingReport, sizeof(pendingReport), "JPT1;NONCE=%s", timeNonce);
+    status = "SYNC CLOCK";
+    LOG_INFO("JPBRIDGE requesting clock from TH01");
+}
+
+void JackpotBridgeModule::handleTime(const meshtastic_MeshPacket &mp)
+{
+    if (fault ||
+        !orcs::authorizedEnvelope(mp.from, mp.to, nodeDB->getNodeNum(), mp.pki_encrypted, mp.via_mqtt, mp.public_key.size) ||
+        (pinned && std::memcmp(pinnedKey, mp.public_key.bytes, sizeof(pinnedKey))))
+        return;
+    const auto &payload = mp.decoded.payload;
+    if (payload.size == 8 && !std::memcmp(payload.bytes, "JPT1;GET", 8)) {
+        if (timePending && Throttle::isWithinTimespanMs(timeRequestMs, orcs::TIME_WINDOW_MS)) {
+            std::snprintf(pendingReport, sizeof(pendingReport), "JPT1;NONCE=%s", timeNonce);
+        } else {
+            std::memcpy(timePeerKey, mp.public_key.bytes, sizeof(timePeerKey));
+            requestTime();
+        }
+        return;
+    }
+    uint32_t utc = 0;
+    if (!timePending || !Throttle::isWithinTimespanMs(timeRequestMs, orcs::TIME_WINDOW_MS) ||
+        std::memcmp(timePeerKey, mp.public_key.bytes, sizeof(timePeerKey)) ||
+        !orcs::parseTimeReply(payload.bytes, payload.size, timeNonce, utc))
+        return;
+    timePending = false;
+    timeval tv = {};
+    tv.tv_sec = utc;
+    if (perhapsSetRTC(RTCQualityNTP, &tv, true) != RTCSetResultSuccess || !saveIdentity(mp, lastSequence)) {
+        status = "TIME SYNC ERROR";
+        return;
+    }
+    clockSynced = true;
+    rejected = false;
+    status = "CLOCK SYNC OK";
+    std::snprintf(pendingReport, sizeof(pendingReport), "JPT1ACK;NONCE=%s;UTC=%u", timeNonce, getValidTime(RTCQualityDevice));
+    LOG_INFO("JPBRIDGE clock synchronized through TH01 utc=%u", getValidTime(RTCQualityDevice));
+}
+
 void JackpotBridgeModule::queueError(const char *code, const meshtastic_MeshPacket &mp, const orcs::Jackpot *incoming)
 {
     rejected = true;
@@ -138,8 +194,8 @@ void JackpotBridgeModule::queueError(const char *code, const meshtastic_MeshPack
     for (size_t i = 0; i < count; ++i)
         std::snprintf(tail + i * 2, sizeof(tail) - i * 2, "%02X", mp.decoded.payload.bytes[mp.decoded.payload.size - count + i]);
     std::snprintf(pendingReport, sizeof(pendingReport), "JP1ERR;ID=%u;CODE=%s;NOW=%u;GEN=%u;EXP=%u;LEN=%u;TAIL=%s", mp.id, code,
-                  getValidTime(RTCQualityDevice), incoming ? incoming->generated : 0, incoming ? incoming->expires : 0,
-                  unsigned(mp.decoded.payload.size), tail);
+                  clockSynced ? getValidTime(RTCQualityDevice) : 0, incoming ? incoming->generated : 0,
+                  incoming ? incoming->expires : 0, unsigned(mp.decoded.payload.size), tail);
     LOG_WARN("JPBRIDGE %s; last_seq=%llu", pendingReport, (unsigned long long)lastSequence);
 }
 
@@ -203,6 +259,9 @@ void JackpotBridgeModule::sendTextReport(const char *message)
     if (pinned) {
         packet->public_key.size = sizeof(pinnedKey);
         std::memcpy(packet->public_key.bytes, pinnedKey, sizeof(pinnedKey));
+    } else if (timePending) {
+        packet->public_key.size = sizeof(timePeerKey);
+        std::memcpy(packet->public_key.bytes, timePeerKey, sizeof(timePeerKey));
     }
     packet->decoded.payload.size = length;
     std::memcpy(packet->decoded.payload.bytes, message, length);
@@ -219,7 +278,12 @@ int32_t JackpotBridgeModule::runOnce()
     }
     if (fault)
         return 1000;
-    const uint32_t now = getValidTime(RTCQualityDevice);
+    if (!clockSynced && pinned && millis() >= 15000 &&
+        (!timeRequested || !Throttle::isWithinTimespanMs(lastTimeAttemptMs, 90000))) {
+        std::memcpy(timePeerKey, pinnedKey, sizeof(timePeerKey));
+        requestTime();
+    }
+    const uint32_t now = clockSynced ? getValidTime(RTCQualityDevice) : 0;
     if (valid && (!orcs::isFresh(current, now) || !Throttle::isWithinTimespanMs(lastRxMs, 300000)))
         stopStale();
     const int outcome = txResult.exchange(0);
@@ -256,7 +320,7 @@ int32_t JackpotBridgeModule::runOnce()
     }
     if (!valid) {
         if (!initialized && !rejected)
-            status = now ? "WAIT JACKPOT" : "SET CLOCK";
+            status = now ? "WAIT JACKPOT" : "SYNC CLOCK";
         return 100;
     }
     if (!initialized && !initializeRadio())

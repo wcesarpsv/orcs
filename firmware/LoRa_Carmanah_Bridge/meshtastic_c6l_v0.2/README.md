@@ -1,3 +1,19 @@
+# Atualizacao v0.2.2: sincronizacao de hora por Meshtastic
+
+Consulte `LEIA_PRIMEIRO.txt` para instalar o pacote de Windows. Atualize o C6L com `atualizar_c6l.cmd` e use `iniciar_loop.cmd` no notebook. O Heltec permanece com o firmware atual.
+
+A ponte exige uma sincronizacao autenticada com o publicador em cada boot, antes de aceitar jackpots. O C6L vinculado tenta obter UTC apos 15 segundos e repete a cada 90 segundos enquanto nao houver confirmacao. O programa do notebook mantem a conexao com TH01 aberta no modo loop, responde aos pedidos inclusive quando a API bloqueia jackpots e antecipa o envio quando detecta nova sincronizacao.
+
+Protocolo: `JPT1;GET` provoca um desafio `JPT1;NONCE=<32 hex>`. O notebook responde `JPT1;NONCE=<mesmo>;UTC=<unix>`. A ponte aceita apenas a identidade TH01 vinculada, via radio PKI, dentro de 60 segundos, consome o desafio, ajusta o RTC e retorna `JPT1ACK;NONCE=<mesmo>;UTC=<unix>`. Primeira vinculacao usa a mesma politica de confianca no primeiro uso da versao anterior. GEN/EXP/SEQ dos jackpots permanecem obrigatorios. Nao se restaura uma hora velha da flash como se fosse a hora atual. O UTC recebido tem a incerteza do atraso da rede LoRa; nao e sincronizacao de precisao.
+
+No publicador, a chave TM01 e fixada para a sessao a partir do cadastro local do Heltec. Somente respostas PKI desse dispositivo e dessa chave, sem MQTT, sao aceitas. O notebook deve ter o relogio correto e ficar acordado. O C6L remoto requer cobertura LoRa bidirecional; nao requer Wi-Fi nem Bluetooth. `testar_painel.cmd` e um envio unico; somente `iniciar_loop.cmd` mantem o servico ativo depois do envio.
+
+Se o C6L estiver sem cobertura, a tela fica `SYNC CLOCK` e nenhum jackpot e aceito. Um bloqueio da API continua impedindo a transmissao de jackpots, sem interromper o servico de hora. Aguarde `C6L CLOCK SYNC CONFIRMED` e `C6L BRIDGE CONFIRMED`; o painel fisico precisa ser conferido separadamente.
+
+Os detalhes abaixo descrevem a base v0.2.1. Onde houver instrucoes de `--set-time`, a sincronizacao automatica acima substitui esse procedimento na v0.2.2.
+
+---
+
 # C6L Meshtastic para Carmanah — ponte de teste v0.2.1
 
 A versão 0.2.1 acrescenta diagnóstico por mensagem direta e mantém os motivos de rejeição visíveis no display. O notebook mostra `C6L REJECTED JACKPOT` com o código, o horário do C6L, a geração e o vencimento do pacote. O diagnóstico usa o ID do pacote enviado para correlacionar a resposta. As validações de validade, sequência e criptografia permanecem ativas.
@@ -102,3 +118,4 @@ Referências oficiais
 - https://github.com/meshtastic/firmware/tree/v2.7.26.54e0d8d
 - https://docs.m5stack.com/en/unit/Unit_C6L
 - https://docs.espressif.com/projects/esp-idf/en/v5.1.3/esp32c6/api-guides/coexist.html
+
