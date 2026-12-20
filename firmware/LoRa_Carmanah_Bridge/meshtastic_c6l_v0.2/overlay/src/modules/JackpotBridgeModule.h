@@ -41,7 +41,7 @@ class JackpotBridgeModule : public SinglePortModule, private concurrency::OSThre
     uint32_t timeRequestMs = 0, lastTimeAttemptMs = 0;
     bool timePending = false, timeRequested = false, clockSynced = false;
     uint64_t lastSequence = 0, reportedSequence = 0;
-    uint32_t lastRxMs = 0, lastRoundMs = 0, lastTxMs = 0;
+    uint32_t lastRxMs = 0, roundRxMs = 0, lastRoundMs = 0, lastTxMs = 0;
     uint32_t txOk = 0, txFailed = 0;
     uint8_t radioSequence = 1, nextValue = 3;
     bool initialized = false, radioReady = false, valid = false, busy = false, pinned = false, fault = false;

@@ -10,3 +10,6 @@ for test_name in protocol_test time_protocol_test; do
 done
 c++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -Itests/stubs -Ioverlay/src/modules overlay/src/modules/JackpotBridgeModule.cpp tests/bridge_boot_test.cpp -o "$check_dir/bridge_boot_test"
 ASAN_OPTIONS=detect_leaks=0 "$check_dir/bridge_boot_test"
+
+c++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -Itests/stubs -Ioverlay/src/modules overlay/src/modules/JackpotBridgeModule.cpp tests/retention_test.cpp -o "$check_dir/retention_test"
+ASAN_OPTIONS=detect_leaks=0 "$check_dir/retention_test"

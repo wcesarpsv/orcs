@@ -9,7 +9,7 @@ import sys
 def prepare_package(tmp_path):
     source = Path(__file__).resolve().parents[1] / "flash_c6l.py"
     shutil.copyfile(source, tmp_path / source.name)
-    image = tmp_path / "C6L_Meshtastic_Jackpot_v022.bin"
+    image = tmp_path / "C6L_Meshtastic_Jackpot_v023.bin"
     image.write_bytes(b"test image for checksum verification only")
     (tmp_path / "manifest.json").write_text(json.dumps({"files": {
         image.name: hashlib.sha256(image.read_bytes()).hexdigest()}}))

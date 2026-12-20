@@ -1,4 +1,4 @@
-C6L Meshtastic Jackpot v0.2.2 - hora automatica por LoRa
+C6L Meshtastic Jackpot v0.2.3 - retransmissao ao painel por ate 6 horas
 
 1. Pare o sender_panel antigo (Ctrl+C).
 2. Extraia este ZIP em uma pasta NOVA. Nao misture versoes.
@@ -24,11 +24,22 @@ A primeira vinculacao depende da troca previa de chaves entre TH01 e TM01,
 que ja foi realizada no seu conjunto. Nao apague a memoria nem use full erase.
 
 O ajuste da hora usa mensagens diretas PKI, IDs esperados e desafio aleatorio
-de uso unico com janela de 60 segundos. Jackpots continuam sujeitos a GEN/EXP,
-validade maxima de 5 minutos e sequencia persistida. O fuso permanece salvo.
+de uso unico com janela de 60 segundos. Na chegada, os jackpots continuam sujeitos a GEN/EXP,
+validade maxima de 5 minutos e sequencia persistida. Depois de aceitos, os
+valores sao retransmitidos ao painel por ate 6 horas desde o recebimento. O fuso permanece salvo.
 
 Se a API bloquear transmissao, nenhum valor antigo sera substituido por valor
 inventado. O servico de hora continua ativo no modo loop.
 
 RADIO_TX_OK confirma transmissao do C6L. Confira no painel os valores aplicados.
 Esta versao foi compilada e testada em software; falta validar no seu hardware.
+
+REGRA DAS 6 HORAS
+- A cada pacote NOVO e VALIDO aceito, o prazo de 6 horas recomeça.
+- Mensagens vencidas, repetidas ou recusadas nao renovam o prazo.
+- A retransmissao local continua a cada 5 segundos, com 1,5 segundo entre valores.
+- Sem atualizacao por 6 horas, o C6L para de transmitir e mostra STALE STOP.
+- Parar de transmitir nao apaga os numeros que o painel ja estiver mostrando.
+- A contagem usa o tempo ligado do C6L, independentemente de ajustes do relogio.
+- Ao desligar/reiniciar, ele sincroniza a hora e espera dados novos pela malha.
+- O programa do notebook continua com o intervalo atual de 4 minutos.

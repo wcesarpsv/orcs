@@ -62,7 +62,7 @@ JackpotBridgeModule::JackpotBridgeModule()
         fault = !pinned;
     }
     lastSequence = preferences.getULong64("sequence", 0);
-    LOG_INFO("JPBRIDGE v0.2.2 ready; sender=92560428 receiver=f115b064 CH12 "
+    LOG_INFO("JPBRIDGE v0.2.3 ready; sender=92560428 receiver=f115b064 CH12 "
              "PAN3332 pinned=%d",
              pinned);
 }
@@ -284,7 +284,7 @@ int32_t JackpotBridgeModule::runOnce()
         requestTime();
     }
     const uint32_t now = clockSynced ? getValidTime(RTCQualityDevice) : 0;
-    if (valid && (!orcs::isFresh(current, now) || !Throttle::isWithinTimespanMs(lastRxMs, 300000)))
+    if (valid && !Throttle::isWithinTimespanMs(lastRxMs, orcs::PANEL_HOLD_MS))
         stopStale();
     const int outcome = txResult.exchange(0);
     if (outcome) {
@@ -298,7 +298,8 @@ int32_t JackpotBridgeModule::runOnce()
             status = "RADIO TX RETRY";
         }
         LOG_INFO("JPBRIDGE Carmanah TX result=%d ok=%u fail=%u", outcome, txOk, txFailed);
-        if (nextValue >= 3 && roundOk && valid && orcs::isFresh(round, now) && round.sequence != reportedSequence)
+        if (nextValue >= 3 && roundOk && valid && Throttle::isWithinTimespanMs(roundRxMs, orcs::PANEL_HOLD_MS) &&
+            round.sequence != reportedSequence)
             sendReport();
     }
     if (busy && !Throttle::isWithinTimespanMs(lastTxMs, 3000)) {
@@ -325,12 +326,13 @@ int32_t JackpotBridgeModule::runOnce()
     }
     if (!initialized && !initializeRadio())
         return 1000;
-    if (nextValue < 3 && !orcs::isFresh(round, now)) {
+    if (nextValue < 3 && !Throttle::isWithinTimespanMs(roundRxMs, orcs::PANEL_HOLD_MS)) {
         nextValue = 3;
         roundOk = false;
     }
     if (nextValue >= 3 && (firstRound || !Throttle::isWithinTimespanMs(lastRoundMs, 5000))) {
         round = current;
+        roundRxMs = lastRxMs;
         nextValue = 0;
         roundOk = true;
         firstRound = false;
