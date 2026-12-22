@@ -87,15 +87,34 @@ def test_boot_request_processed_while_publisher_idle(clock):
     assert clock.interface.sent
 
 
-def test_no_jackpot_fetch_or_send_until_clock_confirmed(monkeypatch):
-    import sender_panel
-    monkeypatch.setattr(sender_panel, 'fetch_api', lambda: pytest.fail('must not fetch before clock sync'))
-    assert not send_to_panel(SimpleNamespace(), Radio(), SimpleNamespace(synchronize=lambda: False))
-
-
-def test_sync_requests_new_handshake_and_times_out(clock):
-    assert not clock.synchronize(timeout=0.01)
+def test_background_request_is_nonblocking_and_rate_limited(clock):
+    started = time.monotonic()
+    clock.request_sync()
+    assert time.monotonic() - started < 0.2
+    deadline = time.monotonic() + 2
+    while not clock.interface.sent and time.monotonic() < deadline:
+        time.sleep(0.01)
     assert clock.interface.sent[0][0] == 'JPT1;GET'
+    clock.close()
+    clock.probe_if_due()
+    assert len(clock.interface.sent) == 1
+    clock.next_probe_at = time.monotonic() - 1
+    clock.probe_if_due()
+    assert len(clock.interface.sent) == 2
+    assert not clock.ready.is_set()
+
+
+def test_background_probes_stop_after_confirmed_sync(clock):
+    clock.close()
+    clock.request_sync()
+    clock.probe_if_due()
+    clock.handle(f'JPT1;NONCE={NONCE}', time.monotonic())
+    clock.handle(f'JPT1ACK;NONCE={NONCE};UTC={int(time.time())}', time.monotonic())
+    count = len(clock.interface.sent)
+    clock.next_probe_at = 0
+    clock.probe_if_due()
+    assert len(clock.interface.sent) == count
+    assert clock.ready.is_set()
 
 
 def test_missing_peer_key():
@@ -105,7 +124,7 @@ def test_missing_peer_key():
         MeshClock(radio)
 
 
-def test_end_to_end_publisher_waits_clock_then_sends_fresh_snapshot(monkeypatch):
+def test_publisher_sends_repeatedly_without_clock_ack(monkeypatch):
     import sender_panel
     from jackpot_mesh import Jackpot
     from pubsub import pub
@@ -117,10 +136,6 @@ def test_end_to_end_publisher_waits_clock_then_sends_fresh_snapshot(monkeypatch)
 
         def sendText(self, text, **kwargs):
             super().sendText(text, **kwargs)
-            if text == 'JPT1;GET':
-                service.on_receive(packet(f'JPT1;NONCE={NONCE}'), self)
-            elif text.startswith(f'JPT1;NONCE={NONCE};UTC='):
-                service.on_receive(packet(f'JPT1ACK;NONCE={NONCE};UTC={int(time.time())}'), self)
 
     radio = Peer()
     service = MeshClock(radio)
@@ -128,7 +143,7 @@ def test_end_to_end_publisher_waits_clock_then_sends_fresh_snapshot(monkeypatch)
     fetched = []
 
     def fetch():
-        assert service.last_synced is not None
+        assert service.last_synced is None
         fetched.append(True)
         return Jackpot(70, 20, 10, int(time.time()), int(time.time()) + 300)
 
@@ -143,6 +158,10 @@ def test_end_to_end_publisher_waits_clock_then_sends_fresh_snapshot(monkeypatch)
     monkeypatch.setattr(sender_panel, 'send_once', send)
     try:
         assert send_to_panel(SimpleNamespace(), radio, service)
+        assert send_to_panel(SimpleNamespace(), radio, service)
+        assert len(fetched) == 2
+        assert service.last_synced is None
+        assert not service.ready.is_set()
     finally:
         pub.unsubscribe(service.on_receive, 'meshtastic.receive.text')
         service.close()

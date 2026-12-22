@@ -24,3 +24,9 @@ A revisao automatica interrompeu a primeira tentativa de compilacao por possivel
 - esptool image_info: checksum e hash internos validos.
 - Atualizador: somente aplicacao em 0x10000, NVS preservada.
 - SHA256: `855c1fd503ada823e964f49dd4f9d62b8a61a03ec02a78e67bdd00c624f57090`.
+
+## Publicador v0.2.4 - 21 de dezembro de 2026
+
+Removida a espera obrigatoria por clock.synchronize antes de cada envio. Pedidos e respostas de hora operam em background; novos pedidos sao limitados a 180 segundos e cessam apos confirmacao. O envio de jackpots permanece habilitado, com API valida, mesmo sem ACK de hora. Erros CLOCK_UNSET/CLOCK_BEHIND solicitam ajuda em paralelo. O receptor, sua criptografia, GEN/EXP, SEQ e retencao de seis horas nao foram alterados.
+
+30 testes Python aprovados, incluindo dois envios seguidos sem qualquer confirmacao de hora, relatorio da ponte com e sem ACK de entrega, repeticao de ciclo apos falha, pedido de hora nao bloqueante, limitacao das tentativas, CLOCK_UNSET e API bloqueada. Nenhuma recompilacao ou gravacao de firmware foi necessaria. Validacao fisica da nova versao do publicador permanece pendente.

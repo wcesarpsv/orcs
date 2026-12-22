@@ -47,6 +47,9 @@ class MeshClock:
         self.answered = {}
         self.last_synced = None
         self.last_sent = 0.0
+        self.probe_requested = threading.Event()
+        self.probe_enabled = False
+        self.next_probe_at = 0.0
         self.worker = threading.Thread(target=self.run, name="mesh-clock", daemon=True)
         self.worker.start()
 
@@ -73,6 +76,7 @@ class MeshClock:
                 self.last_synced = now_mono
                 self.ready.set()
                 self.changed.set()
+                self.probe_enabled = False
                 LOG.info("C6L CLOCK SYNC CONFIRMED via Meshtastic; UTC=%s", ack[2])
             return
         match = CHALLENGE.fullmatch(text)
@@ -90,10 +94,14 @@ class MeshClock:
                                 wantAck=False, hopLimit=3)
         self.answered[nonce] = now_mono
         self.last_sent = now_mono
-        LOG.info("Sent current UTC to C6L through TH01")
+        LOG.info("UTC response queued through TH01; C6L receipt/acceptance is not confirmed yet.")
 
     def run(self):
         while not self.stopped.is_set():
+            try:
+                self.probe_if_due()
+            except Exception as error:
+                LOG.error("Background clock request failed: %s", error)
             try:
                 text, received_at = self.queue.get(timeout=0.5)
             except queue.Empty:
@@ -103,15 +111,22 @@ class MeshClock:
             except Exception as error:
                 LOG.error("Clock response failed: %s", error)
 
-    def synchronize(self, timeout=90):
-        self.ready.clear()
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            self.interface.sendText("JPT1;GET", destinationId=TM01, wantAck=False, hopLimit=3)
-            if self.ready.wait(min(30, max(0, deadline - time.monotonic()))):
-                return True
-        LOG.error("C6L clock sync not confirmed. Check LoRa connectivity and use firmware v0.2.2.")
-        return False
+    def request_sync(self):
+        self.probe_requested.set()
+
+    def probe_if_due(self):
+        if self.probe_requested.is_set():
+            self.probe_requested.clear()
+            self.probe_enabled = True
+            self.next_probe_at = 0.0
+        now = time.monotonic()
+        if not self.probe_enabled or now < self.next_probe_at:
+            return
+        if self.pending and now - self.pending[1] < 60:
+            return
+        self.next_probe_at = now + 180
+        self.interface.sendText("JPT1;GET", destinationId=TM01, wantAck=False, hopLimit=3)
+        LOG.info("Background clock request queued; jackpot sending does not wait for its confirmation.")
 
     def close(self):
         self.stopped.set()

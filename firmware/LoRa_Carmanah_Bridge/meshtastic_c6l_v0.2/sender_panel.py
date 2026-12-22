@@ -38,8 +38,6 @@ def matching_error(packet, request_id):
 
 
 def send_to_panel(args, interface, clock):
-    if not clock.synchronize():
-        return False
     clock.changed.clear()
     jackpot = fetch_api()
     received = threading.Event()
@@ -64,12 +62,16 @@ def send_to_panel(args, interface, clock):
     try:
         require_node(interface, TH01)
         deadline = time.monotonic() + 120
-        send_once(interface, jackpot, sequence, 45, on_queued=on_queued)
+        if not send_once(interface, jackpot, sequence, 45, on_queued=on_queued):
+            LOG.warning("Delivery ACK not confirmed; still waiting for the C6L application report.")
         if not received.wait(max(0, deadline - time.monotonic())):
-            LOG.error("No C6L RADIO_TX_OK report. Check its clock, bridge screen and USB logs. Radio ACK alone is insufficient.")
+            LOG.error("No C6L RADIO_TX_OK report for id=%s. Delivery remains unconfirmed; the next cycle can retry without a clock ACK.", queued["id"])
             return False
         if errors:
             LOG.error("C6L REJECTED JACKPOT: %s", errors[-1])
+            if errors[-1]["code"] in ("CLOCK_UNSET", "CLOCK_BEHIND"):
+                clock.request_sync()
+                LOG.info("Clock synchronization requested in background; future jackpot sends remain enabled.")
             return False
         LOG.info("C6L BRIDGE CONFIRMED: three Carmanah frames transmitted successfully for %s/%s/%s.", *jackpot.values)
         LOG.info("Check the panel display to confirm that it applied the three values.")
@@ -96,6 +98,8 @@ def main():
                 require_node(interface, TH01)
                 clock = MeshClock(interface)
                 pub.subscribe(clock.on_receive, "meshtastic.receive.text")
+                clock.request_sync()
+                LOG.info("ORCS sender v0.2.4: jackpot sends do not wait for a clock ACK; interval=240s.")
                 while True:
                     started = time.monotonic()
                     try:

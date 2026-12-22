@@ -1,3 +1,9 @@
+# Atualizacao do publicador v0.2.4
+
+O notebook agora tenta enviar jackpots sem aguardar uma nova confirmacao de hora. O servico de sincronizacao roda em paralelo. Nao e necessario regravar o C6L; seu firmware v0.2.3 e a retencao de seis horas permanecem compativeis. Consulte [instrucoes do publicador](docs/LEIA_PUBLICADOR_v024.txt) e [detalhes/testes](docs/PUBLICADOR_v024.md).
+
+---
+
 # C6L Meshtastic Jackpot v0.2.3
 
 O C6L retransmite os ultimos valores aceitos ao painel por ate **6 horas desde o recebimento**. Cada nova mensagem valida renova esse prazo, inclusive se os valores forem iguais. Depois de 6 horas sem atualizacao, `STALE STOP` impede novas transmissoes locais; isso nao envia comando para limpar o display do painel.
