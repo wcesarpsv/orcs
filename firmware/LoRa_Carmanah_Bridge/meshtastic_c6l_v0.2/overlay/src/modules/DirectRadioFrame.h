@@ -29,3 +29,4 @@ inline bool buildDirectRadioFrame(const char *message, uint8_t sequence, uint8_t
     memcpy(out + 12, message, n);
     return true;
 }
+

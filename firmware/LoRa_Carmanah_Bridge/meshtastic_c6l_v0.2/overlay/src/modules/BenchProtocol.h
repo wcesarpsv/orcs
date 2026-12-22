@@ -26,3 +26,4 @@ inline bool benchBuildRJ(const char *id, unsigned value, char *out, size_t cap)
     int written = snprintf(out, cap, ":%02x%02x%s;", n + 6, unsigned(benchChecksum(body, n)), body);
     return written == n + 6;
 }
+

@@ -70,3 +70,4 @@ int main()
     std::cout << "PASS: actual received payload, freshness, ranges, malformed "
                  "data, overflow, authorization and golden Carmanah frame\n";
 }
+

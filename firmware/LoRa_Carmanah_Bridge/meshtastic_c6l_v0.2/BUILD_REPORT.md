@@ -1,25 +1,32 @@
-# Verificação da ponte C6L v0.2.1
+# Verificacao C6L v0.2.3 - retransmissao por 6 horas
 
-A compilação do alvo `m5stack-unitc6l-jackpot` terminou com sucesso em 12 de dezembro de 2026. A aplicação foi gerada para ESP32-C6, usando o Meshtastic 2.7.26 na revisão `54e0d8d0ab2ff56b3a9ce967e53f79e49af560fb`.
+Data: 20 de dezembro de 2026. Base Meshtastic 2.7.26, commit `54e0d8d0ab2ff56b3a9ce967e53f79e49af560fb`.
 
-| Item | Resultado |
-|---|---|
-| Compilação PlatformIO | Sucesso |
-| Imagem da aplicação | 1.961.184 bytes |
-| Uso estático de RAM informado pelo compilador | 105.928 de 327.680 bytes, 32,3% |
-| Uso de flash informado pelo compilador | 1.911.814 de 6.553.600 bytes, 29,2% |
-| Testes Python do transporte anterior e correlação por ID | 20 aprovados |
-| Testes Python da resposta da ponte e do pacote de atualização | 13 aprovados |
-| Teste C++ do protocolo e quadro Carmanah | Aprovado com AddressSanitizer e UndefinedBehaviorSanitizer |
-| Formatação C++ | clang-format com a configuração do projeto |
-| Instalação da versão 0.2 no C6L físico | Confirmada pelo display do usuário |
-| Instalação da versão 0.2.1 no C6L físico | Pendente |
-| Valores aplicados pelo painel físico | Pendente de teste |
+A validade GEN/EXP e conferida somente ao receber cada mensagem. A retransmissao local usa um prazo independente de 21.600.000 ms desde a ultima mensagem aceita. O prazo renova somente apos todas as verificacoes e gravacao da sequencia. Cada rodada usa o instante do snapshot correspondente.
 
-O teste C++ inclui o pacote real `70/20/10` recebido no primeiro ensaio, rejeição de dados malformados, overflow, validade temporal, autorização de origem e destino e comparação com bytes de referência do quadro Carmanah. A detecção de vazamentos do sanitizer foi desativada porque o executor usa ptrace. A detecção de acesso inválido e de comportamento indefinido permaneceu ativa.
+Validacao:
+- 27 testes Python aprovados, incluindo publicador, sincronizacao de hora e atualizador.
+- Quatro executaveis C++ com AddressSanitizer e UndefinedBehaviorSanitizer: protocolo original, protocolo de hora, boot do modulo real com hardware simulado e novo teste de retencao.
+- O teste de retencao confirma transmissao apos os 5 minutos do EXP, permissao ate 6h menos 1ms, bloqueio em exatamente 6h, renovacao por novo pacote valido, nao renovacao por pacote expirado/repetido, retomada apos bloqueio e rollover de millis.
+- LeakSanitizer desativado no executor; demais sanitizers ativos.
+- Compilacao e verificacao da imagem: sucesso, conforme abaixo.
 
-A versão 0.2 recebeu os pacotes por LoRa, mas a ponte os rejeitou com uma mensagem que agrupava formato, validade e sequência. A causa específica ainda não foi confirmada. A versão 0.2.1 separa os motivos, mantém o erro no display e envia diagnóstico criptografado ao remetente, correlacionado pelo ID do pacote. A expiração e a tolerância de relógio permanecem com os mesmos limites. Os avisos de compilação remanescentes são de depreciação e redefinições presentes nas dependências do firmware base.
+O painel fisico ainda precisa ser testado nesta versao. A espera de 6 horas foi simulada por avanco do relogio nos testes, e nao por um ensaio fisico de 6 horas. Ao parar o radio, o painel pode continuar mostrando seus ultimos numeros. A versao nao restaura dados antigos apos reiniciar; solicita hora e dados novos pela malha.
 
-A revisão automática bloqueou o uso do Trunk por tentativa de enviar telemetria ao Sentry. O processo de formatação foi concluído com o clang-format local usando `.trunk/configs/.clang-format`, sem esse envio.
+A revisao automatica interrompeu a primeira tentativa de compilacao por possivel telemetria do PlatformIO. A retomada usa a opcao oficial `PLATFORMIO_SETTING_ENABLE_TELEMETRY=no`; foi verificado que `app.get_setting("enable_telemetry")` retorna False. A coleta nao e necessaria para compilar o firmware.
 
-O teste de hardware deve confirmar a coexistência do rádio Carmanah com o Bluetooth do C6L. Um `RADIO_TX_OK` da ponte confirma três transmissões concluídas pelo driver. A observação do display Carmanah confirma que o painel aplicou os valores.
+## Imagem final
+
+- PlatformIO `m5stack-unitc6l-jackpot`: SUCCESS, telemetria desativada.
+- Aplicacao: 1962608 bytes.
+- RAM:   [===       ]  32.3% (used 105928 bytes from 327680 bytes)
+- Flash: [===       ]  29.2% (used 1913238 bytes from 6553600 bytes)
+- esptool image_info: checksum e hash internos validos.
+- Atualizador: somente aplicacao em 0x10000, NVS preservada.
+- SHA256: `855c1fd503ada823e964f49dd4f9d62b8a61a03ec02a78e67bdd00c624f57090`.
+
+## Publicador v0.2.4 - 21 de dezembro de 2026
+
+Removida a espera obrigatoria por clock.synchronize antes de cada envio. Pedidos e respostas de hora operam em background; novos pedidos sao limitados a 180 segundos e cessam apos confirmacao. O envio de jackpots permanece habilitado, com API valida, mesmo sem ACK de hora. Erros CLOCK_UNSET/CLOCK_BEHIND solicitam ajuda em paralelo. O receptor, sua criptografia, GEN/EXP, SEQ e retencao de seis horas nao foram alterados.
+
+30 testes Python aprovados, incluindo dois envios seguidos sem qualquer confirmacao de hora, relatorio da ponte com e sem ACK de entrega, repeticao de ciclo apos falha, pedido de hora nao bloqueante, limitacao das tentativas, CLOCK_UNSET e API bloqueada. Nenhuma recompilacao ou gravacao de firmware foi necessaria. Validacao fisica da nova versao do publicador permanece pendente.

@@ -1,0 +1,39 @@
+C6L Envio v0.2.4 - correcao SOMENTE no notebook
+
+NAO e necessario gravar novamente o C6L ou o Heltec.
+Compatibilidade: C6L com firmware v0.2.2 ou v0.2.3.
+
+1. Pare o iniciar_loop antigo com Ctrl+C e feche a janela antiga.
+2. Extraia este ZIP em uma pasta nova.
+3. Execute iniciar_loop.cmd desta pasta.
+4. Confirme o IP do Heltec TH01: 192.168.2.81.
+5. Confirme a linha: ORCS sender v0.2.4.
+
+O programa busca dados novos na API e tenta transmitir a cada 4 minutos.
+Nao espera outra confirmacao de hora antes de enviar os jackpots.
+O servico de hora responde em paralelo aos pedidos do C6L. Quando necessario,
+solicita uma sincronizacao inicial em segundo plano, repetindo no maximo a
+cada 3 minutos ate confirmar. Apos confirmar, deixa de solicitar a cada ciclo.
+Um pedido recebido do C6L continua sendo respondido, inclusive apos reinicio.
+
+Se o C6L reiniciar sem hora, o firmware ainda exige uma primeira sincronizacao
+valida antes de aceitar os numeros. Este pacote nao remove as protecoes do
+receptor nem modifica sua retencao de 6 horas na v0.2.3.
+
+O QUE CADA LOG SIGNIFICA
+QUEUED: colocado para envio pelo Heltec; nao confirma recepcao no C6L.
+UTC response queued: resposta de hora enviada ao Heltec; ainda sem confirmacao.
+C6L CLOCK SYNC CONFIRMED: C6L confirmou a sincronizacao.
+MAX_RETRANSMIT: sem confirmacao apos as tentativas; a resposta pode ter se perdido.
+C6L BRIDGE CONFIRMED: C6L informou tres transmissoes locais ao painel.
+No C6L RADIO_TX_OK report: entrega/transmissao nao confirmada; o proximo ciclo
+continua tentando enviar, sem esperar um novo ACK de hora.
+
+Confira fisicamente o painel para confirmar os valores aplicados.
+O notebook deve permanecer acordado e conectado ao Heltec. Continua sendo
+necessario haver comunicacao LoRa nos dois sentidos para obter confirmacoes.
+A API pode impedir o envio de valores nao verificados, como antes.
+Nao execute dois programas de envio ao mesmo tempo nem conecte outro cliente
+TCP ao Heltec enquanto este programa estiver usando a conexao.
+
+Validacao local: 30 testes Python aprovados; falta teste com seus radios reais.

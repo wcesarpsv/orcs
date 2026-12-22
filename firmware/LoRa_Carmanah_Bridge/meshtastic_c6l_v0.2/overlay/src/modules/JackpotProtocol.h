@@ -9,6 +9,7 @@ namespace orcs
 constexpr uint32_t SENDER = 0x92560428;
 constexpr uint32_t RECEIVER = 0xf115b064;
 constexpr uint32_t MAX_VALIDITY = 300;
+constexpr uint32_t PANEL_HOLD_MS = 6UL * 60 * 60 * 1000;
 
 struct Jackpot {
     uint16_t values[3] = {};
