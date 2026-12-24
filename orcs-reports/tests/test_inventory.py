@@ -67,3 +67,12 @@ def test_date_override_forwarded_only_for_add_install():
  assert c.post('/api/inventory/action',json=body).status_code==400
  body['action']='return';body['data']={'id':body['request_id'],'revision':1,'effective_date':'2026-01-01'}
  assert c.post('/api/inventory/action',json=body).status_code==400
+
+
+def test_inventory_check_page():
+ app=Flask(__name__,template_folder=str(Path(__file__).resolve().parents[1]/'templates'))
+ register_routes(app,lambda *args: [])
+ response=app.test_client().get('/inventory-check')
+ assert response.status_code==200
+ assert b'check-paste' in response.data and b'check-compare' in response.data
+ assert b'inventory_check.js' in response.data
