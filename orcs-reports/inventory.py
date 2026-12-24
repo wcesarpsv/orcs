@@ -1,6 +1,8 @@
 """Technician inventory. Serial catalog ported from RouteDeskFlow bd602df, app/page.tsx."""
 import re
 import os
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 RULES = {
     'PIN PAD': (r'P[0-9]{7}', 'P followed by 7 digits'),
@@ -38,6 +40,14 @@ def prepare_item(data):
     notes=data.get('notes','')
     if not isinstance(notes,str) or len(notes)>2000: raise ValueError('Notes must contain at most 2,000 characters.')
     return dict(serial=result['serial'],product=product,active_cn=cn,status=condition,notes=notes.strip())
+
+def movement_date(value):
+    if not isinstance(value,str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}',value):
+        raise ValueError('Enter a valid movement date (Toronto).')
+    parsed=date.fromisoformat(value)
+    if not date(1900,1,1)<=parsed<=datetime.now(ZoneInfo('America/Toronto')).date():
+        raise ValueError('Movement date cannot be in the future or before 1900.')
+    return parsed.isoformat()
 
 def register_routes(app, cloud):
     from flask import jsonify, request, render_template
@@ -85,7 +95,7 @@ def register_routes(app, cloud):
     def inventory_history(item_id):
         try:
             approved();sid=str(UUID(item_id))
-            rows=cloud('GET','orcs_inventory_events?select=id,action,snapshot,created_at&item_id=eq.'+sid+'&order=created_at.desc&limit=100')
+            rows=cloud('GET','orcs_inventory_events?select=id,action,snapshot,created_at,effective_at,payload&item_id=eq.'+sid+'&order=created_at.desc&limit=100')
             return jsonify(events=rows)
         except Exception as exc:return failure(exc)
 
@@ -95,6 +105,7 @@ def register_routes(app, cloud):
             data=request.get_json(silent=True)
             if not isinstance(data,dict): raise ValueError('Invalid inventory request.')
             action=data.get('action');payload=data.get('data')
+            custom_date=payload.get('effective_date') if isinstance(payload,dict) else None
             rid=str(UUID(str(data.get('request_id',''))))
             if action=='add':payload=prepare_item(payload)
             elif action in ('install','uninstall','return','restock'):
@@ -107,6 +118,9 @@ def register_routes(app, cloud):
                 if action=='uninstall' and not call.strip():raise ValueError('Enter a call reference.')
                 payload=dict(id=iid,revision=rev,call_ref=call.strip(),rdl=rdl.strip())
             else:raise ValueError('Invalid inventory action.')
+            if custom_date is not None:
+                if action not in ('add','install'):raise ValueError('Only insertion and installation dates can be selected.')
+                payload['effective_date']=movement_date(custom_date)
             saved=cloud('POST','rpc/orcs_inventory_action',{'p_action':action,'p_data':payload,'p_request_id':rid})
             return jsonify(item=saved)
         except Exception as exc:return failure(exc)

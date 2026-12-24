@@ -53,3 +53,17 @@ def test_routes():
  assert client.post('/api/inventory/action',json=body).status_code==400
  assert client.get('/api/inventory/items').status_code==200
  assert client.get('/api/inventory/history/not-uuid').status_code==400
+
+
+def test_date_override_forwarded_only_for_add_install():
+ calls=[]
+ def cloud(method,path,payload=None):
+  calls.append(payload);return payload['p_data']
+ app=Flask(__name__);register_routes(app,cloud);c=app.test_client()
+ body=dict(action='add',request_id='dfc190eb-954f-430c-9c4e-039edb3b6c2b',data=dict(product='PIN PAD',serial='P1234567',effective_date='2026-01-01'))
+ assert c.post('/api/inventory/action',json=body).status_code==200
+ assert calls[-1]['p_data']['effective_date']=='2026-01-01'
+ body['data']['effective_date']='2099-01-01'
+ assert c.post('/api/inventory/action',json=body).status_code==400
+ body['action']='return';body['data']={'id':body['request_id'],'revision':1,'effective_date':'2026-01-01'}
+ assert c.post('/api/inventory/action',json=body).status_code==400
