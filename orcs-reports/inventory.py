@@ -129,6 +129,26 @@ def register_routes(app, cloud):
             return jsonify(item=saved)
         except Exception as exc:return failure(exc)
 
+    @app.post('/api/inventory/fill-cns')
+    def inventory_fill_cns():
+        try:
+            data=request.get_json(silent=True)
+            rows=data.get('items') if isinstance(data,dict) else None
+            if not isinstance(rows,list) or not 1<=len(rows)<=200:
+                raise ValueError('Select 1 to 200 missing CNs.')
+            clean=[]
+            for row in rows:
+                if not isinstance(row,dict):raise ValueError('Invalid CN entry.')
+                iid=str(UUID(str(row.get('id',''))));ser=normalize_serial(row.get('serial',''))
+                cn=row.get('active_cn');rev=row.get('revision')
+                if not identify(ser)['candidates'] or not isinstance(cn,str) or not re.fullmatch(r'(?:[GS][0-9]{5}|L[0-9]{6})',cn) or type(rev) is not int or not 1<=rev<=2147483647:
+                    raise ValueError('Invalid serial, Active CN or revision.')
+                clean.append(dict(id=iid,serial=ser,active_cn=cn,revision=rev))
+            if len({r['id'] for r in clean})!=len(clean) or len({r['serial'] for r in clean})!=len(clean):
+                raise ValueError('Duplicate items in the CN batch.')
+            return jsonify(cloud('POST','rpc/orcs_inventory_fill_cns',{'p_items':clean}))
+        except Exception as exc:return failure(exc)
+
     @app.get('/api/sst-kits')
     def sst_kits_list():
         try:
