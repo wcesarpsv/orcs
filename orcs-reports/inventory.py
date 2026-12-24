@@ -50,7 +50,7 @@ def movement_date(value):
     return parsed.isoformat()
 
 def register_routes(app, cloud):
-    from flask import jsonify, request, render_template
+    from flask import jsonify, request, render_template, send_file
     from uuid import UUID
     @app.get('/inventory')
     def inventory_page():
@@ -93,6 +93,18 @@ def register_routes(app, cloud):
             if offset>100000: raise ValueError('Invalid page.')
             rows=cloud('GET','orcs_inventory_items?select=*&order=updated_at.desc,id.asc&limit=201&offset='+str(offset))
             return jsonify(items=rows[:200],next_offset=offset+200 if len(rows)>200 else None)
+        except Exception as exc:return failure(exc)
+
+    @app.post('/api/inventory/check-pdf')
+    def inventory_check_pdf():
+        from io import BytesIO
+        from inventory_check_pdf import make_inventory_check_pdf
+        try:
+            approved()
+            output=make_inventory_check_pdf(request.get_json(silent=True))
+            response=send_file(BytesIO(output),mimetype='application/pdf',as_attachment=True,download_name='Inventory Check.pdf')
+            response.headers['Cache-Control']='private, no-store'
+            return response
         except Exception as exc:return failure(exc)
 
     @app.get('/api/inventory/history/<item_id>')
