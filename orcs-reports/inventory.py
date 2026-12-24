@@ -56,6 +56,10 @@ def register_routes(app, cloud):
     def inventory_page():
         return render_template('index.html',materials=app.config['INVENTORY_MATERIALS'],ai_ready=bool(os.getenv('OPENAI_API_KEY')),initial_tab='inventory')
 
+    @app.get('/inventory-check')
+    def inventory_check_page():
+        return render_template('inventory_check.html')
+
     @app.get('/sst-kits')
     def sst_kits_page():
         return render_template('index.html',materials=app.config['INVENTORY_MATERIALS'],ai_ready=bool(os.getenv('OPENAI_API_KEY')),initial_tab='sst-kits')
