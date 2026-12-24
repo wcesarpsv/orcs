@@ -1,6 +1,8 @@
 """Account management; role authority lives in Supabase, never in browser metadata."""
 import os
 from uuid import UUID
+from datetime import datetime
+from inventory import movement_date
 from flask import jsonify,request,render_template
 import requests as http
 
@@ -39,6 +41,20 @@ def register_routes(app):
         except PermissionError as exc:return jsonify(error=str(exc)),403
         except (ValueError,TypeError):return jsonify(error='Invalid report filter.'),400
         except (http.RequestException,RuntimeError):return jsonify(error='Could not load inventory reports. Retry later.'),502
+
+    @app.post('/api/admin/inventory-date')
+    def inventory_date_api():
+        try:
+            data=request.get_json(silent=True)
+            if not isinstance(data,dict):raise ValueError('Invalid movement date request.')
+            event=str(UUID(str(data.get('event_id',''))))
+            day=movement_date(data.get('date'))
+            expected=datetime.fromisoformat(str(data.get('expected_at','')).replace('Z','+00:00'))
+            if expected.tzinfo is None:raise ValueError('Refresh the report before editing.')
+            return jsonify(upstream('/rest/v1/rpc/orcs_inventory_correct_date',{'p_event':event,'p_date':day,'p_expected':expected.isoformat()}))
+        except PermissionError as exc:return jsonify(error=str(exc)),403
+        except (ValueError,TypeError) as exc:return jsonify(error=str(exc)),400
+        except (http.RequestException,RuntimeError):return jsonify(error='Could not save date correction. Retry later.'),502
 
     @app.route('/api/admin/users',methods=['GET','POST','PATCH'])
     def manage_users_api():
