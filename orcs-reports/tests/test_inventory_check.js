@@ -23,3 +23,14 @@ assert.equal(compare([rows[0]], [{...a[0],status:'Installed',active_cn:''}],fals
 assert.equal(compare([rows[0]], [{...a[0],product:'30INCH NEW CARMANAH SIGN',active_cn:''}],false)[0].issues.length,1);
 assert.equal(parseCells([['Test One','PIN PAD','P0000000']]).rows.length,1);
 console.log('PASS Outlook table/TSV, single-space and multiline copies; matching, discrepancies, missing/extra, duplicates, incomplete copies and status checks');
+const {pdfPayload}=require('../static/inventory_check.js');
+const payload=pdfPayload(compare(rows,a,true),'Test One','Dec 24, 2026, 6:22 a.m.',true);
+assert.equal(payload.rows.length,3);
+assert.deepEqual(payload.rows.map(r=>r.type),['match','match','extra']);
+assert.equal(payload.rows[1].serial,'8000001234567890');
+assert.equal(payload.rows[1].actual.cn,'');
+assert.equal(payload.rows[2].warehouse,null);
+assert.equal(payload.rows[1].notes[0],'Optional Active CN available to add.');
+assert(!JSON.stringify(payload).includes('Test Two'));
+assert(!JSON.stringify(payload).includes('owner_id'));
+console.log('PASS PDF snapshot includes all selected results and optional CN notes, without unrelated inventory fields');
