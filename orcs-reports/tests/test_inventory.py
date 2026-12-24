@@ -76,3 +76,17 @@ def test_inventory_check_page():
  assert response.status_code==200
  assert b'check-paste' in response.data and b'check-compare' in response.data
  assert b'inventory_check.js' in response.data
+
+
+def test_fill_missing_cns_validation():
+ calls=[]
+ def cloud(method,path,payload=None):
+  calls.append((method,path,payload));return {'saved':1,'unchanged':0}
+ app=Flask(__name__);register_routes(app,cloud);client=app.test_client()
+ row=dict(id='dfc190eb-954f-430c-9c4e-039edb3b6c2b',serial='P1234567',active_cn='G12345',revision=1,owner_id='forged')
+ r=client.post('/api/inventory/fill-cns',json={'items':[row]})
+ assert r.status_code==200
+ assert calls[-1][1]=='rpc/orcs_inventory_fill_cns'
+ assert 'owner_id' not in calls[-1][2]['p_items'][0]
+ assert client.post('/api/inventory/fill-cns',json={'items':[row,row]}).status_code==400
+ assert client.post('/api/inventory/fill-cns',json={'items':[{**row,'active_cn':'wrong'}]}).status_code==400
